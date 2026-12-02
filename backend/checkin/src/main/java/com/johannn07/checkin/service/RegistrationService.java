@@ -1,5 +1,6 @@
 package com.johannn07.checkin.service;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -9,6 +10,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.johannn07.checkin.dto.AttendeeResponse;
 import com.johannn07.checkin.dto.RegisterRequest;
+import com.johannn07.checkin.dto.TicketLookupRequest;
 import com.johannn07.checkin.dto.TicketResponse;
 import com.johannn07.checkin.entity.Registration;
 import com.johannn07.checkin.repository.EventRepository;
@@ -26,20 +28,17 @@ public class RegistrationService {
         this.registrationRepository = registrationRepository;
     }
 
+    /**
+     * Finds a ticket only when the code AND the email match. A wrong code and a wrong
+     * email give the same 404, so the response never reveals whether a code exists.
+     */
     @Transactional (readOnly = true)
-    public TicketResponse getTicket(String ticketCode) {
-        var registration = registrationRepository.findByTicketCode(ticketCode)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket with code: " + ticketCode + " not found"));
-        
-        var event = registration.getEvent();
-        
-        return new TicketResponse(
-            registration.getTicketCode(),
-            registration.getFullName(),
-            event.getName(),
-            event.getStartsAt(),
-            registration.getCheckedInAt()
-        );
+    public TicketResponse lookupTicket(TicketLookupRequest request) {
+        String email = request.email().trim().toLowerCase();
+        return registrationRepository.findByTicketCode(request.ticketCode().trim())
+            .filter(registration -> registration.getEmail().equals(email))
+            .map(TicketResponse::of)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found"));
     }
 
     @Transactional 
@@ -65,7 +64,11 @@ public class RegistrationService {
         var event = eventRepository.findByIdForUpdate(eventId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event with id: " + eventId + " not found"));
         
-        String email = request.email().trim().toLowerCase();   
+        if (EventTimes.isEnded(event, OffsetDateTime.now())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This event has ended");
+        }
+
+        String email = request.email().trim().toLowerCase();
 
         if (registrationRepository.existsByEventIdAndEmail(eventId, email)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already registered for this event");
@@ -82,13 +85,7 @@ public class RegistrationService {
         registration.setMobile(request.mobile().trim());
         registration.setTicketCode(UUID.randomUUID().toString());
         registrationRepository.save(registration);
-    
-        return new TicketResponse(
-            registration.getTicketCode(),
-            registration.getFullName(),
-            event.getName(),
-            event.getStartsAt(),
-            null
-        );
+
+        return TicketResponse.of(registration);
     }
 }

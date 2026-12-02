@@ -1,7 +1,7 @@
-import { lazy, Suspense, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { api, ApiError, isUnauthorized, type TicketResponse } from '../api'
-import { formatDateTime } from '../format'
+import { api, ApiError, isUnauthorized, type EventResponse, type TicketResponse } from '../api'
+import { formatDateTime, formatEventTime } from '../format'
 
 // html5-qrcode is large; load it only when staff open the camera tab
 const QrScanner = lazy(() => import('../components/QrScanner'))
@@ -22,18 +22,38 @@ function extractTicketCode(input: string): string {
 type Mode = 'camera' | 'manual'
 const MODE_KEY = 'checkin-mode'
 
-function loadMode(): Mode {
+const EVENT_KEY = 'checkin-event'
+
+function loadSaved(key: string): string | null {
   try {
-    return localStorage.getItem(MODE_KEY) === 'camera' ? 'camera' : 'manual'
+    return localStorage.getItem(key)
   } catch {
-    return 'manual'
+    return null
   }
+}
+
+function save(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // storage blocked (private mode); the choice just won't be remembered
+  }
+}
+
+/** Saved event if it's still listed, else the first one open for check-in today, else the next upcoming. */
+function pickDefaultEvent(events: EventResponse[]): number | null {
+  const saved = Number(loadSaved(EVENT_KEY))
+  if (events.some((e) => e.id === saved)) return saved
+  return (events.find((e) => e.checkinOpen) ?? events[0])?.id ?? null
 }
 
 export default function CheckinPage() {
   const navigate = useNavigate()
   const inputRef = useRef<HTMLInputElement>(null)
-  const [mode, setMode] = useState<Mode>(loadMode)
+  const [mode, setMode] = useState<Mode>(() => (loadSaved(MODE_KEY) === 'camera' ? 'camera' : 'manual'))
+  const [events, setEvents] = useState<EventResponse[] | null>(null)
+  const [eventId, setEventId] = useState<number | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [code, setCode] = useState('')
   const [result, setResult] = useState<Result | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -44,11 +64,26 @@ export default function CheckinPage() {
   const busyRef = useRef(false)
   const lastScanRef = useRef<string | null>(null)
 
+  // Staff pick the event first; ended events are left out of the list
+  useEffect(() => {
+    api.listEvents()
+      .then((all) => {
+        const open = all.filter((e) => !e.ended)
+        setEvents(open)
+        setEventId(pickDefaultEvent(open))
+      })
+      .catch((err: Error) => setLoadError(err.message))
+  }, [])
+
+  const event = events?.find((e) => e.id === eventId) ?? null
+  const canCheckIn = !!event?.checkinOpen
+
   async function checkIn(ticketCode: string): Promise<Result['kind'] | null> {
+    if (!event) return null
     busyRef.current = true
     setSubmitting(true)
     try {
-      const ticket = await api.checkIn(ticketCode)
+      const ticket = await api.checkIn(event.id, ticketCode)
       setResult({ kind: 'success', ticket })
       navigator.vibrate?.(120) // quick buzz on phones so staff don't have to look
       return 'success'
@@ -92,16 +127,45 @@ export default function CheckinPage() {
     setMode(next)
     setResult(null)
     lastScanRef.current = null
-    try {
-      localStorage.setItem(MODE_KEY, next)
-    } catch {
-      // storage blocked (private mode); the choice just won't be remembered
-    }
+    save(MODE_KEY, next)
   }
+
+  function switchEvent(id: number) {
+    setEventId(id)
+    setResult(null)
+    lastScanRef.current = null
+    save(EVENT_KEY, String(id))
+  }
+
+  if (loadError) return <p className="alert alert-error">Could not load events: {loadError}</p>
+  if (!events) return <p className="muted">Loading events…</p>
 
   return (
     <div className="stack" style={{ maxWidth: 560, margin: '0 auto' }}>
       <h1>Check-in</h1>
+
+      <section className="card stack">
+        <div className="field">
+          <label htmlFor="checkinEvent">Event</label>
+          <select
+            id="checkinEvent"
+            value={eventId ?? ''}
+            onChange={(e) => switchEvent(Number(e.target.value))}
+            disabled={events.length === 0}
+          >
+            {events.length === 0 && <option value="">No upcoming events</option>}
+            {events.map((e) => (
+              <option key={e.id} value={e.id}>{e.name}</option>
+            ))}
+          </select>
+          {event && <span className="hint">{formatEventTime(event.startsAt, event.endsAt)}{event.venue && ` · ${event.venue}`}</span>}
+        </div>
+        {event && !canCheckIn && (
+          <p className="alert alert-warning" style={{ margin: 0 }}>
+            Check-in for this event opens on the event day.
+          </p>
+        )}
+      </section>
 
       <div className="segmented" role="tablist" aria-label="Check-in method">
         <button
@@ -125,7 +189,9 @@ export default function CheckinPage() {
       </div>
 
       <section className="card">
-        {mode === 'camera' ? (
+        {!canCheckIn ? (
+          <p className="muted" style={{ margin: 0, textAlign: 'center' }}>Choose an event that is open for check-in.</p>
+        ) : mode === 'camera' ? (
           <>
             <Suspense fallback={<p className="muted scanner-status">Loading scanner…</p>}>
               <QrScanner onScan={handleScan} />
@@ -170,22 +236,22 @@ function ResultCard({ result }: { result: Result }) {
           <p className="result-title">✓ Checked in</p>
           <p style={{ fontSize: '1.25rem', margin: '8px 0 0' }}>{result.ticket.fullName}</p>
           <p className="muted" style={{ margin: 0 }}>
-            {result.ticket.eventName} · {result.ticket.checkedInAt && formatDateTime(result.ticket.checkedInAt)}
+            {result.ticket.checkedInAt && formatDateTime(result.ticket.checkedInAt)}
           </p>
         </section>
       )
     case 'already':
       return (
         <section className="card alert-warning result" role="alert">
-          <p className="result-title">Already checked in</p>
+          <p className="result-title">! Already checked in</p>
           <p style={{ margin: '8px 0 0' }}>{result.message}</p>
         </section>
       )
     case 'notFound':
       return (
         <section className="card alert-error result" role="alert">
-          <p className="result-title">✗ Ticket not found</p>
-          <p style={{ margin: '8px 0 0' }}>Check the code and try again.</p>
+          <p className="result-title">✗ Invalid ticket</p>
+          <p style={{ margin: '8px 0 0' }}>This code doesn't exist or belongs to a different event.</p>
         </section>
       )
     case 'error':

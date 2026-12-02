@@ -10,13 +10,20 @@ export type EventResponse = {
   capacity: number
   registered: number
   spotsLeft: number
+  /** end time (or start time) has passed; registration is closed */
+  ended: boolean
+  /** staff can check people in today (event day, Manila time) */
+  checkinOpen: boolean
 }
 
 export type TicketResponse = {
   ticketCode: string
   fullName: string
+  eventId: number
   eventName: string
+  venue: string | null
   startsAt: string
+  endsAt: string | null
   checkedInAt: string | null
 }
 
@@ -107,11 +114,14 @@ export const api = {
 
   register: (eventId: string, body: RegisterRequest) =>
     postJson<TicketResponse>(`/api/events/${eventId}/registrations`, body),
-  getTicket: (code: string) => request<TicketResponse>(`/api/tickets/${encodeURIComponent(code)}`),
+  // code + email must match; anything else is a 404 "Ticket not found"
+  lookupTicket: (ticketCode: string, email: string) =>
+    postJson<TicketResponse>('/api/tickets/lookup', { ticketCode, email }),
   listAttendees: (eventId: string) =>
     request<AttendeeResponse[]>(`/api/events/${eventId}/registrations`),
 
-  checkIn: (ticketCode: string) => postJson<TicketResponse>('/api/checkin', { ticketCode }),
+  checkIn: (eventId: number, ticketCode: string) =>
+    postJson<TicketResponse>('/api/checkin', { eventId, ticketCode }),
 
   // Spring Security formLogin expects form fields, not JSON
   login: (username: string, password: string) =>

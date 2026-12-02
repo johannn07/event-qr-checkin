@@ -22,8 +22,17 @@ export default function EventsPage() {
       <h1>Upcoming events</h1>
       {events.length === 0 && <p className="muted">No events yet.</p>}
       {events.map((event) => (
-        <Link key={event.id} to={`/events/${event.id}`} className="card event-card">
-          <h2>{event.name}</h2>
+        <Link
+          key={event.id}
+          to={`/events/${event.id}`}
+          className={`card event-card${event.ended ? ' event-card-ended' : ''}`}
+        >
+          <div className="event-card-title">
+            <h2>{event.name}</h2>
+            {event.ended
+              ? <span className="badge badge-neutral">Ended</span>
+              : event.spotsLeft === 0 && <span className="badge badge-error">Full</span>}
+          </div>
           <div className="meta">
             <span>{formatEventTime(event.startsAt, event.endsAt)}</span>
             {event.venue && <span>{event.venue}</span>}

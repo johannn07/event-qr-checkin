@@ -1,7 +1,10 @@
 package com.johannn07.checkin.service;
 
+import java.time.OffsetDateTime;
+import java.util.Comparator;
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,15 +20,23 @@ import com.johannn07.checkin.repository.RegistrationRepository;
 public class EventService {
     private final EventRepository eventRepository;
     private final RegistrationRepository registrationRepository;
-    
-    public EventService(EventRepository eventRepository, RegistrationRepository registrationRepository) {
+    private final boolean eventDayOnly;
+
+    public EventService(EventRepository eventRepository, RegistrationRepository registrationRepository,
+            @Value("${app.checkin.event-day-only:true}") boolean eventDayOnly) {
         this.eventRepository = eventRepository;
         this.registrationRepository = registrationRepository;
+        this.eventDayOnly = eventDayOnly;
     }
 
+    /** Upcoming events first (soonest first), then ended events (most recent first). */
     public List<EventResponse> listEvents() {
         return eventRepository.findAll().stream()
             .map(this::toResponse)
+            .sorted(Comparator.comparing(EventResponse::ended)
+                .thenComparing((a, b) -> a.ended()
+                    ? b.startsAt().compareTo(a.startsAt())
+                    : a.startsAt().compareTo(b.startsAt())))
             .toList();
     }
 
@@ -65,7 +76,9 @@ public class EventService {
             event.getEndsAt(),
             event.getCapacity(),
             registered,
-            spotsLeft
+            spotsLeft,
+            EventTimes.isEnded(event, OffsetDateTime.now()),
+            !eventDayOnly || EventTimes.isEventDay(event, EventTimes.today())
         );
     }
 }

@@ -1,5 +1,6 @@
 package com.johannn07.checkin.controller;
 
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,7 +22,7 @@ public class CheckinController {
     }
 
     @PostMapping
-    public TicketResponse checkIn(@Valid @RequestBody CheckinRequest request) {
-        return checkinService.checkIn(request.ticketCode());
+    public TicketResponse checkIn(@Valid @RequestBody CheckinRequest request, Authentication auth) {
+        return checkinService.checkIn(request.eventId(), request.ticketCode(), auth.getName());
     }
 }

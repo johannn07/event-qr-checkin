@@ -24,6 +24,7 @@ function Header() {
         <Link to="/" className="brand">Event Check-in</Link>
         <nav className="nav">
           <NavLink to="/" end>Events</NavLink>
+          <NavLink to="/tickets">Find my ticket</NavLink>
           {user ? (
             <>
               <NavLink to="/staff/checkin">Check-in</NavLink>
@@ -49,7 +50,9 @@ export default function App() {
           {/* Public: attendees */}
           <Route path="/" element={<EventsPage />} />
           <Route path="/events/:id" element={<EventPage />} />
-          <Route path="/tickets/:code" element={<TicketPage />} />
+          {/* different keys so switching between these two remounts the page and clears the shown ticket */}
+          <Route path="/tickets" element={<TicketPage key="find" />} />
+          <Route path="/tickets/:code" element={<TicketPage key="code" />} />
 
           {/* Staff and organizers */}
           <Route path="/staff/login" element={<LoginPage />} />
