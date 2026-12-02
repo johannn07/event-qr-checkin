@@ -20,6 +20,7 @@ public class StaffUser {
     @GeneratedValue (strategy = GenerationType.IDENTITY)
     private Long id;
     private String username;
+    private String name;
     private String passwordHash;
     private String role;
 

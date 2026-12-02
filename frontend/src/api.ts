@@ -71,6 +71,43 @@ export type DashboardEventResponse = {
   checkinOpen: boolean
 }
 
+export type AuditAction =
+  | 'EVENT_CREATED'
+  | 'EVENT_UPDATED'
+  | 'REGISTRATION_CANCELLED'
+  | 'WAITLIST_PROMOTED'
+  | 'CHECKED_IN'
+  | 'CHECK_IN_UNDONE'
+  | 'STAFF_CREATED'
+
+/** One audit log row; actor is null when the attendee cancelled their own ticket. */
+export type AuditLogResponse = {
+  id: number
+  createdAt: string
+  actor: string | null
+  actorRole: 'ORGANIZER' | 'STAFF' | null
+  action: AuditAction
+  eventId: number | null
+  eventName: string | null
+  targetId: number | null
+  details: string | null
+}
+
+export type StaffUserResponse = {
+  id: number
+  username: string
+  name: string
+  role: 'ORGANIZER' | 'STAFF'
+  createdAt: string
+}
+
+export type StaffUserRequest = {
+  username: string
+  name: string
+  password: string
+  role: 'ORGANIZER' | 'STAFF'
+}
+
 export type MeResponse = {
   username: string
   role: 'ORGANIZER' | 'STAFF'
@@ -97,14 +134,22 @@ export type EventRequest = {
 // Empty in dev (Vite proxies /api). In production set VITE_API_BASE_URL to the Render URL.
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? ''
 
-/** Thrown for any non-2xx response; `status` lets pages react to 401/404/409. */
+/** Thrown for any non-2xx response; `status` lets pages react to 401/404/409/429. */
 export class ApiError extends Error {
   status: number
+  /** seconds to wait, from the Retry-After header of a 429 */
+  retryAfter: number | null
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, retryAfter: number | null = null) {
     super(message)
     this.status = status
+    this.retryAfter = retryAfter
   }
+}
+
+/** True when the server rate-limited this device (429 Too Many Requests). */
+export function isRateLimited(err: unknown): err is ApiError {
+  return err instanceof ApiError && err.status === 429
 }
 
 /** True when a staff-only call failed because the session expired. */
@@ -127,7 +172,8 @@ async function send(path: string, init: RequestInit = {}): Promise<Response> {
     } catch {
       // empty body (e.g. 401 from the security entry point)
     }
-    throw new ApiError(res.status, message)
+    const retryAfter = Number(res.headers.get('retry-after'))
+    throw new ApiError(res.status, message, retryAfter > 0 ? retryAfter : null)
   }
   return res
 }
@@ -195,6 +241,12 @@ export const api = {
     postJson<TicketResponse>('/api/checkin', { eventId, ticketCode }),
   undoCheckIn: (eventId: number | string, ticketCode: string) =>
     postJson<TicketResponse>('/api/checkin/undo', { eventId: Number(eventId), ticketCode }),
+
+  // organizer only
+  auditLogs: (eventId?: number) =>
+    request<AuditLogResponse[]>(`/api/audit-logs?limit=300${eventId ? `&eventId=${eventId}` : ''}`),
+  staffUsers: () => request<StaffUserResponse[]>('/api/staff-users'),
+  createStaffUser: (body: StaffUserRequest) => postJson<StaffUserResponse>('/api/staff-users', body),
 
   // Spring Security formLogin expects form fields, not JSON
   login: (username: string, password: string) =>

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
-import { api, ApiError, type TicketResponse } from '../api'
+import { api, ApiError, isRateLimited, type TicketResponse } from '../api'
 import { formatDateTime, formatEventTime } from '../format'
 
 type LocationState = { ticket?: TicketResponse; email?: string; justRegistered?: boolean } | null
@@ -57,7 +57,9 @@ function LookupForm({ initialCode, onFound }: { initialCode: string; onFound: (t
     } catch (err) {
       setError(err instanceof ApiError && err.status === 404
         ? 'Ticket not found. Check the ticket code and the email you registered with.'
-        : 'Could not look up the ticket. Please try again.')
+        : isRateLimited(err)
+          ? err.message // "Too many ticket lookups from this device. Please wait 42 seconds…"
+          : 'Could not look up the ticket. Please try again.')
     } finally {
       setSubmitting(false)
     }

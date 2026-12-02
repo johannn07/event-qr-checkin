@@ -1,7 +1,10 @@
 package com.johannn07.checkin.service;
 
 import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Objects;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -16,22 +19,32 @@ import org.springframework.web.server.ResponseStatusException;
 import com.johannn07.checkin.dto.DashboardEventResponse;
 import com.johannn07.checkin.dto.EventRequest;
 import com.johannn07.checkin.dto.EventResponse;
+import com.johannn07.checkin.entity.AuditAction;
 import com.johannn07.checkin.entity.Event;
 import com.johannn07.checkin.entity.EventStatus;
 import com.johannn07.checkin.entity.RegistrationStatus;
 import com.johannn07.checkin.repository.EventRepository;
 import com.johannn07.checkin.repository.RegistrationRepository;
+import com.johannn07.checkin.repository.StaffUserRepository;
 
 @Service
 public class EventService {
+    private static final DateTimeFormatter AUDIT_TIME =
+        DateTimeFormatter.ofPattern("MMM d, yyyy h:mm a").withZone(EventTimes.MANILA);
+
     private final EventRepository eventRepository;
     private final RegistrationRepository registrationRepository;
+    private final StaffUserRepository staffUserRepository;
+    private final AuditService auditService;
     private final boolean eventDayOnly;
 
     public EventService(EventRepository eventRepository, RegistrationRepository registrationRepository,
+            StaffUserRepository staffUserRepository, AuditService auditService,
             @Value("${app.checkin.event-day-only:true}") boolean eventDayOnly) {
         this.eventRepository = eventRepository;
         this.registrationRepository = registrationRepository;
+        this.staffUserRepository = staffUserRepository;
+        this.auditService = auditService;
         this.eventDayOnly = eventDayOnly;
     }
 
@@ -70,11 +83,14 @@ public class EventService {
     }
 
     @Transactional
-    public EventResponse createEvent(EventRequest request) {
+    public EventResponse createEvent(EventRequest request, String staffUsername) {
         validateTimes(request);
         Event event = new Event();
         apply(event, request);
         eventRepository.save(event);
+        auditService.record(AuditAction.EVENT_CREATED, staffUserRepository.findByUsername(staffUsername).orElse(null),
+            event, event.getId(), "Created \"" + event.getName() + "\" (" + event.getStatus() + ", capacity "
+                + event.getCapacity() + ", " + AUDIT_TIME.format(event.getStartsAt()) + ")");
         return toResponse(event, emptyCounts());
     }
 
@@ -83,7 +99,7 @@ public class EventService {
      * between the capacity check and the save.
      */
     @Transactional
-    public EventResponse updateEvent(Long id, EventRequest request) {
+    public EventResponse updateEvent(Long id, EventRequest request, String staffUsername) {
         validateTimes(request);
         var event = eventRepository.findByIdForUpdate(id).orElseThrow(() -> eventNotFound(id));
 
@@ -94,8 +110,36 @@ public class EventService {
                 "Capacity can't be lower than " + taken + ": that many people are already registered (confirmed or checked in)");
         }
 
+        String changes = describeChanges(event, request);
         apply(event, request);
+        auditService.record(AuditAction.EVENT_UPDATED, staffUserRepository.findByUsername(staffUsername).orElse(null),
+            event, event.getId(), changes);
         return toResponse(event, counts);
+    }
+
+    /** "capacity 30 → 40; status DRAFT → PUBLISHED" for the audit log (before the request is applied). */
+    private static String describeChanges(Event event, EventRequest request) {
+        var changes = new ArrayList<String>();
+        diff(changes, "title", event.getName(), request.name().trim());
+        diff(changes, "venue", event.getVenue(), blankToNull(request.venue()));
+        diff(changes, "starts", time(event.getStartsAt()), time(request.startsAt()));
+        diff(changes, "ends", time(event.getEndsAt()), time(request.endsAt()));
+        diff(changes, "capacity", event.getCapacity(), request.capacity());
+        diff(changes, "status", event.getStatus(), request.status());
+        if (!Objects.equals(event.getDescription(), blankToNull(request.description()))) {
+            changes.add("description edited");
+        }
+        return changes.isEmpty() ? "Saved with no changes" : String.join("; ", changes);
+    }
+
+    private static void diff(ArrayList<String> changes, String field, Object before, Object after) {
+        if (!Objects.equals(before, after)) {
+            changes.add(field + " " + (before == null ? "(none)" : before) + " → " + (after == null ? "(none)" : after));
+        }
+    }
+
+    private static String time(OffsetDateTime time) {
+        return time != null ? AUDIT_TIME.format(time) : null;
     }
 
     /** Every event with full counts, for the staff dashboard and the check-in screen. */

@@ -8,6 +8,8 @@ import CheckinPage from './pages/CheckinPage'
 import AttendeesPage from './pages/AttendeesPage'
 import EventFormPage from './pages/EventFormPage'
 import DashboardPage from './pages/DashboardPage'
+import AuditLogPage from './pages/AuditLogPage'
+import StaffUsersPage from './pages/StaffUsersPage'
 import NotFoundPage from './pages/NotFoundPage'
 
 function Header() {
@@ -30,7 +32,13 @@ function Header() {
             <>
               <NavLink to="/staff/dashboard">Dashboard</NavLink>
               <NavLink to="/staff/checkin">Check-in</NavLink>
-              {user.role === 'ORGANIZER' && <NavLink to="/staff/events/new">New event</NavLink>}
+              {user.role === 'ORGANIZER' && (
+                <>
+                  <NavLink to="/staff/events/new">New event</NavLink>
+                  <NavLink to="/staff/audit">Audit log</NavLink>
+                  <NavLink to="/staff/users">Staff</NavLink>
+                </>
+              )}
               <span className="nav-user">{user.username} · {user.role.toLowerCase()}</span>
               <button type="button" className="link-button" onClick={handleLogout}>Log out</button>
             </>
@@ -63,6 +71,9 @@ export default function App() {
           <Route path="/staff/dashboard" element={<RequireStaff><DashboardPage /></RequireStaff>} />
           <Route path="/staff/events/new" element={<RequireStaff role="ORGANIZER"><EventFormPage key="new" /></RequireStaff>} />
           <Route path="/staff/events/:id/edit" element={<RequireStaff role="ORGANIZER"><EventFormPage key="edit" /></RequireStaff>} />
+
+          <Route path="/staff/audit" element={<RequireStaff role="ORGANIZER"><AuditLogPage /></RequireStaff>} />
+          <Route path="/staff/users" element={<RequireStaff role="ORGANIZER"><StaffUsersPage /></RequireStaff>} />
 
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
