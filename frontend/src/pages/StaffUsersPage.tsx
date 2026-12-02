@@ -10,7 +10,7 @@ export default function StaffUsersPage() {
   const navigate = useNavigate()
   const [users, setUsers] = useState<StaffUserResponse[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [form, setForm] = useState<StaffUserRequest>({ username: '', password: '', role: 'STAFF' })
+  const [form, setForm] = useState<StaffUserRequest>({ username: '', name: '', password: '', role: 'STAFF' })
   const [formError, setFormError] = useState<string | null>(null)
   const [saved, setSaved] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -32,6 +32,10 @@ export default function StaffUsersPage() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setSaved(null)
+    if (!form.name.trim() || form.name.trim().length > 100) {
+      setFormError('Name: 1 to 100 characters.')
+      return
+    }
     if (!USERNAME.test(form.username.trim())) {
       setFormError('Username: 3 to 50 letters, digits, dots, dashes or underscores.')
       return
@@ -43,9 +47,9 @@ export default function StaffUsersPage() {
     setFormError(null)
     setSubmitting(true)
     try {
-      const user = await api.createStaffUser({ ...form, username: form.username.trim() })
-      setSaved(`Created ${user.role === 'ORGANIZER' ? 'organizer' : 'door staff'} account “${user.username}”.`)
-      setForm({ username: '', password: '', role: 'STAFF' })
+      const user = await api.createStaffUser({ ...form, name: form.name.trim(), username: form.username.trim() })
+      setSaved(`Created ${user.role === 'ORGANIZER' ? 'organizer' : 'door staff'} account “${user.username}” for ${user.name}.`)
+      setForm({ username: '', name: '', password: '', role: 'STAFF' })
       load()
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Could not create the account.')
@@ -71,6 +75,7 @@ export default function StaffUsersPage() {
             <table>
               <thead>
                 <tr>
+                  <th>Name</th>
                   <th>Username</th>
                   <th>Role</th>
                   <th>Created</th>
@@ -79,7 +84,8 @@ export default function StaffUsersPage() {
               <tbody>
                 {users.map((u) => (
                   <tr key={u.id}>
-                    <td>{u.username}</td>
+                    <td>{u.name}</td>
+                    <td className="muted">{u.username}</td>
                     <td>
                       <span className={`badge ${u.role === 'ORGANIZER' ? 'badge-success' : 'badge-neutral'}`}>
                         {u.role === 'ORGANIZER' ? 'Organizer' : 'Door staff'}
@@ -97,6 +103,15 @@ export default function StaffUsersPage() {
       <section className="card" style={{ maxWidth: 440 }}>
         <h2>Add an account</h2>
         <form onSubmit={handleSubmit} noValidate>
+          <div className="field">
+            <label htmlFor="staffName">Name</label>
+            <input
+              id="staffName"
+              autoComplete="off"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+            />
+          </div>
           <div className="field">
             <label htmlFor="staffUsername">Username</label>
             <input

@@ -49,6 +49,7 @@ public class StaffUserService {
         }
         StaffUser user = new StaffUser();
         user.setUsername(username);
+        user.setName(request.name().trim());
         user.setPasswordHash(passwordEncoder.encode(request.password()));
         user.setRole(request.role());
         staffUserRepository.saveAndFlush(user);
@@ -56,11 +57,11 @@ public class StaffUserService {
 
         auditService.record(AuditAction.STAFF_CREATED, staffUserRepository.findByUsername(organizerUsername).orElse(null),
             null, user.getId(), "Created " + (request.role().equals("ORGANIZER") ? "organizer" : "door staff")
-                + " account \"" + username + "\"");
+                + " account \"" + username + "\" (" + user.getName() + ")");
         return toResponse(user);
     }
 
     private static StaffUserResponse toResponse(StaffUser user) {
-        return new StaffUserResponse(user.getId(), user.getUsername(), user.getRole(), user.getCreatedAt());
+        return new StaffUserResponse(user.getId(), user.getUsername(), user.getName(), user.getRole(), user.getCreatedAt());
     }
 }

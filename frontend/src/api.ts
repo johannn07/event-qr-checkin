@@ -96,12 +96,14 @@ export type AuditLogResponse = {
 export type StaffUserResponse = {
   id: number
   username: string
+  name: string
   role: 'ORGANIZER' | 'STAFF'
   createdAt: string
 }
 
 export type StaffUserRequest = {
   username: string
+  name: string
   password: string
   role: 'ORGANIZER' | 'STAFF'
 }

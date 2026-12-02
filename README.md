@@ -59,7 +59,7 @@ These are the `.env.example` values; use whatever you put in your `.env`.
 |---|---|
 | `events` | id, name, description, venue, starts_at, ends_at (> starts_at), capacity (> 0), status (`DRAFT` / `PUBLISHED` / `CLOSED`), created_at |
 | `registrations` | id, event_id, full_name, email, mobile (`^09\d{9}$`), ticket_code (unique), status (`CONFIRMED` / `CHECKED_IN` / `WAITLISTED` / `CANCELLED`), checked_in_at, checked_in_by → staff_users, check_in_undone_at, check_in_undone_by → staff_users, cancelled_at, created_at · unique (event_id, email) **where status ≠ CANCELLED** |
-| `staff_users` | id, username (unique), password_hash, role (`ORGANIZER` / `STAFF`), created_at |
+| `staff_users` | id, username (unique), name, password_hash, role (`ORGANIZER` / `STAFF`), created_at |
 | `audit_logs` | id, staff_user_id → staff_users (NULL = the attendee did it), action (`EVENT_CREATED` / `EVENT_UPDATED` / `REGISTRATION_CANCELLED` / `WAITLIST_PROMOTED` / `CHECKED_IN` / `CHECK_IN_UNDONE` / `STAFF_CREATED`), target_id (registration, event or staff user id), event_id → events, details, created_at |
 
 ## Features
