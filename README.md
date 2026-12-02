@@ -2,7 +2,7 @@
 
 Event registration with QR tickets and door check-in. Intern activity: **Cebu Dev Meetup 2026**.
 
-**Level reached:** Level 2 complete; Level 3 nearly done. Items 12 (camera scan), 13 (last-spot race), 14 (secure QR + rate limits) and 16 (roles + audit log) pass. Item 15 (email) is built and tested against a local SMTP server. Still pending: the sandbox-inbox email check, and deploying (the brief requires a deployed link for Level 3). See the Level 3 checklist.
+**Level reached:** Level 2 complete; Level 3 nearly done. Items 12 (camera scan), 13 (last-spot race), 14 (secure QR + rate limits), 15 (emails, checked in the Mailtrap sandbox) and 16 (roles + audit log) pass. Still pending: deploying (item 17; the brief requires a deployed link for Level 3). See the Level 3 checklist.
 
 ## Tech stack
 
@@ -172,6 +172,6 @@ Safari on iPhone blocks cross-site cookies by default, so staff login from an iP
 | Two browsers register for the last spot at the same moment: only one gets it | Pass (10 parallel requests → 1 confirmed, 9 "Event is full") |
 | Two devices check in the same ticket at the same moment: only one says "Checked in" | Pass (10 parallel check-ins → 1 "Checked in", 9 "Already checked in") |
 | Guess a sequential or edited ticket code: never valid | Pass |
-| Registration and waitlist-promotion emails arrive in the sandbox inbox with the QR or ticket link | Pending: works against a local SMTP server (QR image + link); needs sandbox keys in `.env` to check the real inbox |
+| Registration and waitlist-promotion emails arrive in the sandbox inbox with the QR or ticket link | Pass (Mailtrap sandbox: ticket with QR image + link, waitlist position, promotion with QR) |
 | Door staff cannot create or edit events; Organizer can | Pass (door staff get 403) |
 | The deployed link works on a phone over HTTPS, including the camera | Pending: not deployed yet (config is ready, see **Deploy**) |
