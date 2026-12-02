@@ -4,6 +4,8 @@ import java.time.OffsetDateTime;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -25,6 +27,9 @@ public class Event {
     private OffsetDateTime startsAt;
     private OffsetDateTime endsAt;
     private int capacity;
+
+    @Enumerated(EnumType.STRING)
+    private EventStatus status;
 
     @Column(insertable = false, updatable = false)
     private OffsetDateTime createdAt;
