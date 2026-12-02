@@ -9,6 +9,7 @@ export default function AttendeesPage() {
   const [event, setEvent] = useState<EventResponse | null>(null)
   const [attendees, setAttendees] = useState<AttendeeResponse[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
 
   const load = useCallback(() => {
     Promise.all([api.getEvent(id), api.listAttendees(id)])
@@ -32,6 +33,10 @@ export default function AttendeesPage() {
   if (!event || !attendees) return <p className="muted">Loading attendees…</p>
 
   const checkedIn = attendees.filter((a) => a.checkedInAt).length
+  const query = search.trim().toLowerCase()
+  const shown = query
+    ? attendees.filter((a) => a.fullName.toLowerCase().includes(query) || a.ticketCode.toLowerCase().includes(query))
+    : attendees
 
   return (
     <div className="stack">
@@ -41,11 +46,26 @@ export default function AttendeesPage() {
       </div>
 
       <section className="card">
+        <div className="totals">
+          <div className="total">
+            <span className="total-label">Registered</span>
+            <span className="total-value">{attendees.length} / {event.capacity}</span>
+          </div>
+          <div className="total">
+            <span className="total-label">Checked in</span>
+            <span className="total-value">{checkedIn} / {attendees.length}</span>
+          </div>
+        </div>
+
         <div className="toolbar">
-          <span>
-            <strong>{checkedIn}</strong> of <strong>{attendees.length}</strong> checked in
-            <span className="muted"> · capacity {event.capacity}</span>
-          </span>
+          <input
+            type="search"
+            aria-label="Search by name or ticket code"
+            placeholder="Search name or ticket code"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            style={{ flex: 1, minWidth: 200 }}
+          />
           <button type="button" className="button-secondary" onClick={load}>Refresh</button>
         </div>
 
@@ -60,17 +80,19 @@ export default function AttendeesPage() {
                   <th>Name</th>
                   <th>Email</th>
                   <th>Mobile</th>
+                  <th>Ticket code</th>
                   <th>Registered</th>
                   <th>Status</th>
                 </tr>
               </thead>
               <tbody>
-                {attendees.map((a, i) => (
+                {shown.map((a, i) => (
                   <tr key={a.ticketCode}>
                     <td className="muted">{i + 1}</td>
                     <td>{a.fullName}</td>
                     <td>{a.email}</td>
                     <td className="mono">{a.mobile}</td>
+                    <td className="mono ticket-cell">{a.ticketCode}</td>
                     <td className="muted">{formatDateTime(a.createdAt)}</td>
                     <td>
                       {a.checkedInAt
@@ -81,6 +103,7 @@ export default function AttendeesPage() {
                 ))}
               </tbody>
             </table>
+            {shown.length === 0 && <p className="muted">No one matches "{search}".</p>}
           </div>
         )}
       </section>

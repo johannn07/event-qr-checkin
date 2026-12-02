@@ -33,6 +33,10 @@ public class Registration {
     private String ticketCode;
     private OffsetDateTime checkedInAt;
 
+    @JoinColumn (name = "checked_in_by")
+    @ManyToOne(fetch = FetchType.LAZY)
+    private StaffUser checkedInBy;
+
     @Column(insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 }

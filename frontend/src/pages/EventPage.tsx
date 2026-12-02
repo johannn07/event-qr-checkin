@@ -56,7 +56,7 @@ export default function EventPage() {
         email: email.trim(),
         mobile: mobile.trim(),
       })
-      navigate(`/tickets/${ticket.ticketCode}`, { state: { justRegistered: true } })
+      navigate(`/tickets/${ticket.ticketCode}`, { state: { ticket, justRegistered: true } })
     } catch (err) {
       // 409 = duplicate email or event full; the backend message says which
       setSubmitError(err instanceof Error ? err.message : 'Registration failed.')
@@ -72,11 +72,14 @@ export default function EventPage() {
   if (!event) return <p className="muted">Loading event…</p>
 
   const full = event.spotsLeft === 0
+  // Ended wins over Full: an old event that happened to sell out should say "Ended"
+  const closedLabel = event.ended ? 'Ended' : full ? 'Full' : null
 
   return (
     <div className="grid-2">
       <section className="card">
         <h1>{event.name}</h1>
+        {closedLabel && <span className="badge badge-error">{closedLabel}</span>}
         <div className="meta">
           <span>{formatEventTime(event.startsAt, event.endsAt)}</span>
           {event.venue && <span>{event.venue}</span>}
@@ -92,10 +95,14 @@ export default function EventPage() {
 
       <section className="card">
         <h2>Register</h2>
-        {full ? (
-          <p className="alert alert-warning">This event is full. Registration is closed.</p>
-        ) : (
-          <form onSubmit={handleSubmit} noValidate>
+        {closedLabel && (
+          <p className="alert alert-warning">
+            {event.ended ? 'This event has ended.' : 'This event is full.'} Registration is closed.
+          </p>
+        )}
+        <form onSubmit={handleSubmit} noValidate>
+          {/* fieldset disabled turns off every input at once when the event is closed */}
+          <fieldset className="fieldset" disabled={!!closedLabel}>
             <div className="field">
               <label htmlFor="fullName">Full name</label>
               <input
@@ -140,14 +147,14 @@ export default function EventPage() {
                 ? <span className="field-error">{fieldErrors.mobile}</span>
                 : <span className="hint">11 digits, starts with 09</span>}
             </div>
+          </fieldset>
 
-            {submitError && <p className="alert alert-error">{submitError}</p>}
+          {submitError && <p className="alert alert-error">{submitError}</p>}
 
-            <button type="submit" disabled={submitting}>
-              {submitting ? 'Registering…' : 'Get my ticket'}
-            </button>
-          </form>
-        )}
+          <button type="submit" disabled={submitting || !!closedLabel}>
+            {closedLabel ?? (submitting ? 'Registering…' : 'Get my ticket')}
+          </button>
+        </form>
       </section>
     </div>
   )

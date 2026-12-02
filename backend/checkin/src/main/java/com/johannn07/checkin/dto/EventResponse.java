@@ -11,6 +11,8 @@ public record EventResponse(
     OffsetDateTime endsAt,
     int capacity,
     long registered,
-    long spotsLeft
+    long spotsLeft,
+    boolean ended,
+    boolean checkinOpen
 ) {
 }

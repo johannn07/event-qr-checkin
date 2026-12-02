@@ -23,7 +23,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/events", "/api/events/*").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/events").hasRole("ORGANIZER")
                 .requestMatchers(HttpMethod.POST, "/api/events/*/registrations").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/tickets/*").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/tickets/lookup").permitAll()
                 .requestMatchers("/api/checkin").hasAnyRole("STAFF", "ORGANIZER")
                 .requestMatchers(HttpMethod.GET, "/api/events/*/registrations").hasAnyRole("STAFF", "ORGANIZER")
                 .anyRequest().authenticated())
