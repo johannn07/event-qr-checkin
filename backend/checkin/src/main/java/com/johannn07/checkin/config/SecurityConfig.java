@@ -21,6 +21,7 @@ public class SecurityConfig {
                 .requestMatchers("/error").permitAll()
                 .requestMatchers("/api/health").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/events", "/api/events/*").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/events").hasRole("ORGANIZER")
                 .requestMatchers(HttpMethod.POST, "/api/events/*/registrations").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/tickets/*").permitAll()
                 .requestMatchers("/api/checkin").hasAnyRole("STAFF", "ORGANIZER")
