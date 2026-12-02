@@ -212,6 +212,39 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
 .result { text-align: center; padding: 24px; }
 .result-title { font-size: 1.5rem; font-weight: 700; margin: 0; }
 
+/* Check-in mode switch */
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  background: var(--border);
+  border-radius: 10px;
+}
+.segmented button {
+  background: transparent;
+  color: var(--muted);
+  padding: 8px 12px;
+}
+.segmented button:hover { background: transparent; color: var(--text); }
+.segmented button.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+/* Camera scanner */
+.scanner { display: grid; gap: 12px; }
+.scanner-view {
+  width: 100%;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #000;
+}
+.scanner-view:empty { display: none; }
+.scanner-view video { display: block; width: 100% !important; }
+.scanner-status { margin: 0; text-align: center; }
+
 /* Table */
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
