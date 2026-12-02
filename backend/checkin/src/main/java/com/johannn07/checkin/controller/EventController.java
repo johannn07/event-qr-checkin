@@ -44,12 +44,13 @@ public class EventController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public EventResponse createEvent(@Valid @RequestBody EventRequest request) {
-        return eventService.createEvent(request);
+    public EventResponse createEvent(@Valid @RequestBody EventRequest request, Authentication auth) {
+        return eventService.createEvent(request, auth.getName());
     }
 
     @PutMapping("/{id}")
-    public EventResponse updateEvent(@PathVariable Long id, @Valid @RequestBody EventRequest request) {
-        return eventService.updateEvent(id, request);
+    public EventResponse updateEvent(@PathVariable Long id, @Valid @RequestBody EventRequest request,
+            Authentication auth) {
+        return eventService.updateEvent(id, request, auth.getName());
     }
 }

@@ -3,12 +3,16 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError, isUnauthorized, type AttendeeResponse, type EventResponse } from '../api'
 import { formatDateTime, formatTime } from '../format'
 import { RegistrationBadge } from '../components/StatusBadge'
+import { useAuth } from '../auth'
 
 type Notice = { kind: 'success' | 'error'; text: string }
 
 export default function AttendeesPage() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
+  const { user } = useAuth()
+  // door staff only check people in; cancel, promote and CSV export are for the organizer
+  const isOrganizer = user?.role === 'ORGANIZER'
   const [event, setEvent] = useState<EventResponse | null>(null)
   const [attendees, setAttendees] = useState<AttendeeResponse[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -114,13 +118,17 @@ export default function AttendeesPage() {
 
         {waitlisted > 0 && (
           <div className="alert alert-warning" style={{ marginBottom: 16 }}>
-            <p style={{ margin: '0 0 8px' }}>
+            <p style={{ margin: isOrganizer ? '0 0 8px' : 0 }}>
               {waitlisted} on the waitlist.{' '}
-              {spotOpen ? 'A spot is open.' : 'No spot is open: cancel a registration or raise the capacity first.'}
+              {!isOrganizer
+                ? 'Only the organizer can promote people from the waitlist.'
+                : spotOpen ? 'A spot is open.' : 'No spot is open: cancel a registration or raise the capacity first.'}
             </p>
-            <button type="button" onClick={promote} disabled={busy || !spotOpen}>
-              Promote next on waitlist
-            </button>
+            {isOrganizer && (
+              <button type="button" onClick={promote} disabled={busy || !spotOpen}>
+                Promote next on waitlist
+              </button>
+            )}
           </div>
         )}
 
@@ -141,9 +149,11 @@ export default function AttendeesPage() {
           />
           <div style={{ display: 'flex', gap: 8 }}>
             <button type="button" className="button-secondary" onClick={load}>Refresh</button>
-            <button type="button" className="button-secondary" onClick={() => run(() => api.exportCsv(id), 'CSV downloaded.')}>
-              Export CSV
-            </button>
+            {isOrganizer && (
+              <button type="button" className="button-secondary" onClick={() => run(() => api.exportCsv(id), 'CSV downloaded.')}>
+                Export CSV
+              </button>
+            )}
           </div>
         </div>
 
@@ -185,7 +195,7 @@ export default function AttendeesPage() {
                           Undo check-in
                         </button>
                       )}
-                      {(a.status === 'CONFIRMED' || a.status === 'WAITLISTED') && (
+                      {isOrganizer && (a.status === 'CONFIRMED' || a.status === 'WAITLISTED') && (
                         <button type="button" className="button-secondary button-small" disabled={busy} onClick={() => cancel(a)}>
                           Cancel
                         </button>

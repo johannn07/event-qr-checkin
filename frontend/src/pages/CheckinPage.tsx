@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { api, ApiError, isUnauthorized, type DashboardEventResponse, type TicketResponse } from '../api'
+import { api, ApiError, isRateLimited, isUnauthorized, type DashboardEventResponse, type TicketResponse } from '../api'
 import { formatDateTime, formatEventTime } from '../format'
 
 // html5-qrcode is large; load it only when staff open the camera tab
@@ -13,6 +13,8 @@ type Result =
   | { kind: 'rejected'; message: string }
   | { kind: 'notFound' }
   | { kind: 'undone'; name: string }
+  /** 429: this device sent too many check-ins in a minute */
+  | { kind: 'rateLimited'; message: string }
   | { kind: 'error'; message: string }
 
 /** Accepts a bare ticket code or a pasted ticket link (…/tickets/<code>). */
@@ -68,6 +70,8 @@ export default function CheckinPage() {
   // ticket we just handled until a different QR is shown.
   const busyRef = useRef(false)
   const lastScanRef = useRef<string | null>(null)
+  // after a 429, camera scans are ignored until this time (ms) so we don't keep hitting the limit
+  const pausedUntilRef = useRef(0)
 
   // Staff pick the event first; ended and draft events are left out (closed events still check in)
   const eventFromUrl = Number(searchParams.get('event'))
@@ -121,6 +125,10 @@ export default function CheckinPage() {
       if (err instanceof ApiError && err.status === 409) next = { kind: 'already', message: err.message }
       else if (err instanceof ApiError && err.status === 422) next = { kind: 'rejected', message: err.message }
       else if (err instanceof ApiError && err.status === 404) next = { kind: 'notFound' }
+      else if (isRateLimited(err)) {
+        next = { kind: 'rateLimited', message: err.message }
+        pausedUntilRef.current = Date.now() + (err.retryAfter ?? 30) * 1000
+      }
       else next = { kind: 'error', message: err instanceof Error ? err.message : 'Check-in failed.' }
       setResult(next)
       return next.kind
@@ -161,10 +169,11 @@ export default function CheckinPage() {
   async function handleScan(text: string) {
     const ticketCode = extractTicketCode(text)
     if (!ticketCode || busyRef.current || ticketCode === lastScanRef.current) return
+    if (Date.now() < pausedUntilRef.current) return
     lastScanRef.current = ticketCode
     const kind = await checkIn(ticketCode)
-    // network/server error: let the same QR be retried by holding it up again
-    if (kind === 'error' || kind === null) lastScanRef.current = null
+    // network/server error or rate limit: let the same QR be retried by holding it up again
+    if (kind === 'error' || kind === 'rateLimited' || kind === null) lastScanRef.current = null
   }
 
   function switchMode(next: Mode) {
@@ -318,6 +327,14 @@ function ResultCard({ result, onUndo }: { result: Result; onUndo: (ticket: Ticke
         <section className="card alert-error result" role="alert">
           <p className="result-title">✗ Invalid ticket</p>
           <p style={{ margin: '8px 0 0' }}>This code doesn't exist or belongs to a different event.</p>
+        </section>
+      )
+    case 'rateLimited':
+      return (
+        <section className="card alert-warning result" role="alert">
+          <p className="result-title">Slow down</p>
+          <p style={{ margin: '8px 0 0' }}>{result.message}</p>
+          <p className="muted" style={{ margin: '4px 0 0' }}>Nobody was checked in. Scan the ticket again after the wait.</p>
         </section>
       )
     case 'error':

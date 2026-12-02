@@ -2,11 +2,11 @@
 
 Event registration with QR tickets and door check-in. Intern activity: **Cebu Dev Meetup 2026**.
 
-**Level reached:** Level 2 (all Level 1 and Level 2 checks pass). Camera scanning (Level 3 item 12) is also built.
+**Level reached:** Level 2 complete; Level 3 nearly done. Items 12 (camera scan), 13 (last-spot race), 14 (secure QR + rate limits) and 16 (roles + audit log) pass. Item 15 (email) is built and tested against a local SMTP server. Still pending: the sandbox-inbox email check, and deploying (the brief requires a deployed link for Level 3). See the Level 3 checklist.
 
 ## Tech stack
 
-- **Backend:** Spring Boot 4.2, Java 25, Spring Security (session login, BCrypt), Spring Data JPA, Flyway
+- **Backend:** Spring Boot 4.2, Java 25, Spring Security (session login, BCrypt), Spring Data JPA, Flyway, Spring Mail (SMTP) + ZXing (QR image in emails)
 - **Database:** PostgreSQL (Supabase)
 - **Frontend:** React 19 + Vite + TypeScript, React Router, `qrcode.react` (ticket QR), `html5-qrcode` (camera scan)
 
@@ -27,6 +27,8 @@ Requirements: Java 25, Node 20+, a Postgres database.
    npm run dev
    ```
 4. Open http://localhost:5173.
+
+Optional `.env` keys (all in `.env.example`): `MAIL_*` and `APP_PUBLIC_URL` for emails (empty `MAIL_HOST` = emails are only logged), `RATE_LIMIT_*` for the rate limits, and the production-only CORS / cookie keys below.
 
 ## Seed data
 
@@ -58,6 +60,7 @@ These are the `.env.example` values; use whatever you put in your `.env`.
 | `events` | id, name, description, venue, starts_at, ends_at (> starts_at), capacity (> 0), status (`DRAFT` / `PUBLISHED` / `CLOSED`), created_at |
 | `registrations` | id, event_id, full_name, email, mobile (`^09\d{9}$`), ticket_code (unique), status (`CONFIRMED` / `CHECKED_IN` / `WAITLISTED` / `CANCELLED`), checked_in_at, checked_in_by → staff_users, check_in_undone_at, check_in_undone_by → staff_users, cancelled_at, created_at · unique (event_id, email) **where status ≠ CANCELLED** |
 | `staff_users` | id, username (unique), password_hash, role (`ORGANIZER` / `STAFF`), created_at |
+| `audit_logs` | id, staff_user_id → staff_users (NULL = the attendee did it), action (`EVENT_CREATED` / `EVENT_UPDATED` / `REGISTRATION_CANCELLED` / `WAITLIST_PROMOTED` / `CHECKED_IN` / `CHECK_IN_UNDONE` / `STAFF_CREATED`), target_id (registration, event or staff user id), event_id → events, details, created_at |
 
 ## Features
 
@@ -76,16 +79,58 @@ These are the `.env.example` values; use whatever you put in your `.env`.
 - **CSV export** per event (dashboard or attendee list): UTF-8 with BOM, Manila times, mobile kept as text so Excel keeps the leading 0
 - **Undo check-in** from the check-in result or the attendee list; the ticket goes back to Confirmed and the attendee list shows who undid it and when
 
-Capacity counts only Confirmed + Checked in. Register, promote, cancel and event edits lock the event row (`SELECT … FOR UPDATE`, always event first, then registration), and check-in / undo lock the registration row, so two requests can't take the same last spot or check in the same ticket twice.
+Capacity counts only Confirmed + Checked in.
+
+### Level 3
+
+- **Camera scanning:** the check-in page opens the camera (`html5-qrcode`), shows the result, then is ready for the next ticket; typing the code stays as a fallback
+- **Roles:** the **Organizer** manages events, registrations (cancel, promote, CSV export), staff accounts, and reads the audit log. **Door staff** can only check people in and undo a check-in; they can see the dashboard counts and the attendee list but get no cancel/promote/export buttons, and the server answers 403 if they call those endpoints. Checked on the server (`SecurityConfig`), not only by hiding links
+- **Staff accounts:** organizers add door staff (or another organizer) on the **Staff** page; passwords are BCrypt-hashed
+- **Audit log** (organizer, **Audit log** page, filter by event): who, what, when for event created/edited (with the changed fields, e.g. `capacity 30 → 40`), registration cancelled (by staff or by the attendee), waitlist promotion, check-in, undo check-in, and staff account created. Each entry is written in the same database transaction as the action, so a check-in that loses a race leaves no entry
+- **Rate limits** (per client IP, in memory): ticket lookup + attendee cancel share 10 requests/minute; check-in + undo 120/minute (several staff phones on one Wi-Fi share an IP). Over the limit the API answers **429** with `Retry-After`, and the page says "Too many … Please wait N seconds" (the camera pauses scanning until then)
+- **Emails:** after registering, the attendee gets their ticket (QR image + ticket link) or their waitlist position; after a waitlist promotion they get the confirmed ticket with the QR. Sent over SMTP (Mailtrap / Ethereal / Resend sandbox), only after the database commit and on a background thread, so a failed or slow email never blocks or undoes a registration. No `MAIL_HOST` = the email is only logged
+
+### Last-spot race (how it's prevented)
+
+Every write that depends on "how many spots are taken" runs in one database transaction that first locks the event row with `SELECT … FOR UPDATE` (`EventRepository.findByIdForUpdate`, a JPA `PESSIMISTIC_WRITE` lock): register, promote, cancel, and editing an event. A second request for the same event waits at that line until the first commits, then counts again and sees the spot is gone, so it gets **"Event is full"** (or the waitlist). Check-in and undo lock the **registration** row the same way (`findByTicketCodeForUpdate`), so when two phones scan one ticket the second one waits, then sees `CHECKED_IN` and shows **"Already checked in"**. Locks are always taken event first, then registration, so two transactions can't deadlock. A partial unique index on `(event_id, email) WHERE status <> 'CANCELLED'` backs up the duplicate-email rule.
+
+Tested with parallel curls against the running app: 10 simultaneous registrations for a capacity-1 event → 1 × 201, 9 × 409 "Event is full" (with `waitlist: true`: 1 confirmed, 9 waitlisted as #1–#9); 10 simultaneous check-ins of one ticket from organizer and staff sessions → 1 × 200, 9 × 409 "Already checked in", and exactly one `CHECKED_IN` audit entry.
+
+### Secure ticket codes
+
+Ticket codes (what the QR holds) are random **UUID v4** values: 122 random bits from `SecureRandom` (`UUID.randomUUID()`; seed rows use Postgres `gen_random_uuid()`). There is no sequence to follow, so `CDM-000001`, `1`, `00000000-…-0001`, a real code with one character changed, or a real code in upper case all return **Invalid ticket** (tested). Check-in also requires the code to belong to the selected event and be Confirmed, and lookup/cancel need the matching email. The rate limits above stop anyone from trying codes in bulk.
+
+## Deploy (Render + Vercel)
+
+Not deployed yet; everything needed is in the repo.
+
+**Backend on Render** (Web Service → Docker, root directory `backend/checkin`, uses `backend/checkin/Dockerfile`). Environment variables:
+
+| Key | Value |
+|---|---|
+| `DB_URL`, `DB_USER`, `DB_PASSWORD` | Supabase session pooler |
+| `ORGANIZER_USERNAME`, `ORGANIZER_PASSWORD`, `STAFF_USERNAME`, `STAFF_PASSWORD` | demo logins |
+| `CORS_ALLOWED_ORIGINS` | the Vercel URL, e.g. `https://your-app.vercel.app` |
+| `SESSION_COOKIE_SAME_SITE` / `SESSION_COOKIE_SECURE` | `none` / `true` (the frontend and API are on different sites) |
+| `APP_PUBLIC_URL` | the Vercel URL (used in email links) |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | SMTP sandbox (optional) |
+
+Render sets `PORT`; the app reads it. Health check path: `/api/health`.
+
+**Frontend on Vercel** (root directory `frontend`, framework Vite). Set `VITE_API_BASE_URL` to the Render URL (e.g. `https://your-api.onrender.com`). `frontend/vercel.json` sends every path to `index.html` so links like `/tickets/<code>` work on refresh. Both sites are HTTPS, which the camera needs.
+
+Safari on iPhone blocks cross-site cookies by default, so staff login from an iPhone may fail with this setup. If that happens, proxy the API through Vercel instead: add `{ "source": "/api/(.*)", "destination": "https://your-api.onrender.com/api/$1" }` as the first rewrite in `vercel.json` and leave `VITE_API_BASE_URL` unset (the cookie is then first-party). Behind that proxy the rate limits see Vercel's IP rather than each visitor's.
 
 ## Known limitations
 
-- Door staff can't create or edit events (organizer only); all other staff actions are open to both roles
+- Organizers can add staff accounts but not delete them or reset passwords yet
+- Rate limits live in memory: they reset when the server restarts and aren't shared if you run more than one instance
+- Emails are sent once; if the mail server is down, the attendee still has the ticket page but doesn't get a retry
 - When a spot opens, a new attendee can still take it before staff promote someone from the waitlist (promotion is manual, as the brief describes)
 - An event's start and end are on the same day
 - Undo keeps only the latest undo (who and when) per registration, not a full history
 - Ticket codes are random UUIDs rather than a short `CDM-XXXXXX` format
-- Not deployed yet
+- Not deployed yet (see **Deploy**)
 
 ## Acceptance checks — Level 1
 
@@ -118,3 +163,15 @@ Capacity counts only Confirmed + Checked in. Register, promote, cancel and event
 | Try to cancel a checked-in registration: blocked | Pass |
 | Undo a check-in: the ticket can be checked in again, and the undo is recorded | Pass |
 | Dashboard counts match the attendee list. CSV export opens correctly in Excel | Pass |
+
+## Acceptance checks — Level 3
+
+| Check | Result |
+|---|---|
+| Scan a ticket from another phone's screen with the camera: correct result, then ready for the next scan | Pass (item 12, PR #6) |
+| Two browsers register for the last spot at the same moment: only one gets it | Pass (10 parallel requests → 1 confirmed, 9 "Event is full") |
+| Two devices check in the same ticket at the same moment: only one says "Checked in" | Pass (10 parallel check-ins → 1 "Checked in", 9 "Already checked in") |
+| Guess a sequential or edited ticket code: never valid | Pass |
+| Registration and waitlist-promotion emails arrive in the sandbox inbox with the QR or ticket link | Pending: works against a local SMTP server (QR image + link); needs sandbox keys in `.env` to check the real inbox |
+| Door staff cannot create or edit events; Organizer can | Pass (door staff get 403) |
+| The deployed link works on a phone over HTTPS, including the camera | Pending: not deployed yet (config is ready, see **Deploy**) |

@@ -110,9 +110,11 @@ function DashboardCard({ event, canEdit }: { event: DashboardEventResponse; canE
         {!event.ended && event.status !== 'DRAFT' && (
           <Link to={`/staff/checkin?event=${event.id}`} className="button button-secondary">Check-in</Link>
         )}
-        <button type="button" className="button-secondary" onClick={exportCsv} disabled={exporting}>
-          {exporting ? 'Exporting…' : 'Export CSV'}
-        </button>
+        {canEdit && (
+          <button type="button" className="button-secondary" onClick={exportCsv} disabled={exporting}>
+            {exporting ? 'Exporting…' : 'Export CSV'}
+          </button>
+        )}
         {canEdit && <Link to={`/staff/events/${event.id}/edit`} className="button button-secondary">Edit</Link>}
       </div>
       {exportError && <p className="alert alert-error" role="alert">{exportError}</p>}

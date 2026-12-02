@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.johannn07.checkin.dto.TicketResponse;
+import com.johannn07.checkin.entity.AuditAction;
 import com.johannn07.checkin.entity.Registration;
 import com.johannn07.checkin.entity.RegistrationStatus;
 import com.johannn07.checkin.repository.EventRepository;
@@ -26,14 +27,16 @@ public class CheckinService {
     private final EventRepository eventRepository;
     private final RegistrationRepository registrationRepository;
     private final StaffUserRepository staffUserRepository;
+    private final AuditService auditService;
     private final boolean eventDayOnly;
 
     public CheckinService(EventRepository eventRepository, RegistrationRepository registrationRepository,
-            StaffUserRepository staffUserRepository,
+            StaffUserRepository staffUserRepository, AuditService auditService,
             @Value("${app.checkin.event-day-only:true}") boolean eventDayOnly) {
         this.eventRepository = eventRepository;
         this.registrationRepository = registrationRepository;
         this.staffUserRepository = staffUserRepository;
+        this.auditService = auditService;
         this.eventDayOnly = eventDayOnly;
     }
 
@@ -62,10 +65,13 @@ public class CheckinService {
                 "On waitlist — not confirmed");
             case CANCELLED -> throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Cancelled");
             case CONFIRMED -> {
+                var staff = staffUserRepository.findByUsername(staffUsername).orElse(null);
                 registration.setStatus(RegistrationStatus.CHECKED_IN);
                 registration.setCheckedInAt(OffsetDateTime.now());
-                registration.setCheckedInBy(staffUserRepository.findByUsername(staffUsername).orElse(null));
+                registration.setCheckedInBy(staff);
                 // no save() needed: the entity is managed, so the change is flushed on commit
+                auditService.record(AuditAction.CHECKED_IN, staff, event, registration.getId(),
+                    RegistrationService.describe(registration));
             }
         }
         return TicketResponse.of(registration);
@@ -83,11 +89,18 @@ public class CheckinService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This ticket is not checked in");
         }
 
+        var staff = staffUserRepository.findByUsername(staffUsername).orElse(null);
+        String firstCheckIn = registration.getCheckedInAt() != null
+            ? " · was checked in " + TIME_FMT.format(registration.getCheckedInAt())
+                + (registration.getCheckedInBy() != null ? " by " + registration.getCheckedInBy().getUsername() : "")
+            : "";
         registration.setStatus(RegistrationStatus.CONFIRMED);
         registration.setCheckedInAt(null);
         registration.setCheckedInBy(null);
         registration.setCheckInUndoneAt(OffsetDateTime.now());
-        registration.setCheckInUndoneBy(staffUserRepository.findByUsername(staffUsername).orElse(null));
+        registration.setCheckInUndoneBy(staff);
+        auditService.record(AuditAction.CHECK_IN_UNDONE, staff, registration.getEvent(), registration.getId(),
+            RegistrationService.describe(registration) + firstCheckIn);
         return TicketResponse.of(registration);
     }
 

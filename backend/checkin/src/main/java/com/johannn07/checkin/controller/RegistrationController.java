@@ -8,6 +8,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -45,14 +46,14 @@ public class RegistrationController {
 
     /** Staff cancel from the attendee list. */
     @PostMapping("/registrations/{ticketCode}/cancel")
-    public TicketResponse cancel(@PathVariable Long eventId, @PathVariable String ticketCode) {
-        return registrationService.cancelByStaff(eventId, ticketCode);
+    public TicketResponse cancel(@PathVariable Long eventId, @PathVariable String ticketCode, Authentication auth) {
+        return registrationService.cancelByStaff(eventId, ticketCode, auth.getName());
     }
 
     /** Staff promote the first person on the waitlist to Confirmed. */
     @PostMapping("/waitlist/promote")
-    public TicketResponse promote(@PathVariable Long eventId) {
-        return registrationService.promoteFirstWaitlisted(eventId);
+    public TicketResponse promote(@PathVariable Long eventId, Authentication auth) {
+        return registrationService.promoteFirstWaitlisted(eventId, auth.getName());
     }
 
     /** Attendee list as a CSV file that opens in Excel. */

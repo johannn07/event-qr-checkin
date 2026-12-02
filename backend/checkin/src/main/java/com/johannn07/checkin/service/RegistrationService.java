@@ -5,6 +5,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +15,7 @@ import com.johannn07.checkin.dto.AttendeeResponse;
 import com.johannn07.checkin.dto.RegisterRequest;
 import com.johannn07.checkin.dto.TicketLookupRequest;
 import com.johannn07.checkin.dto.TicketResponse;
+import com.johannn07.checkin.entity.AuditAction;
 import com.johannn07.checkin.entity.Event;
 import com.johannn07.checkin.entity.EventStatus;
 import com.johannn07.checkin.entity.Registration;
@@ -21,6 +23,8 @@ import com.johannn07.checkin.entity.RegistrationStatus;
 import com.johannn07.checkin.entity.StaffUser;
 import com.johannn07.checkin.repository.EventRepository;
 import com.johannn07.checkin.repository.RegistrationRepository;
+import com.johannn07.checkin.repository.StaffUserRepository;
+import com.johannn07.checkin.service.email.TicketEmailEvent;
 
 @Service
 public class RegistrationService {
@@ -29,10 +33,17 @@ public class RegistrationService {
 
     private final EventRepository eventRepository;
     private final RegistrationRepository registrationRepository;
+    private final StaffUserRepository staffUserRepository;
+    private final AuditService auditService;
+    private final ApplicationEventPublisher events;
 
-    public RegistrationService(EventRepository eventRepository, RegistrationRepository registrationRepository) {
+    public RegistrationService(EventRepository eventRepository, RegistrationRepository registrationRepository,
+            StaffUserRepository staffUserRepository, AuditService auditService, ApplicationEventPublisher events) {
         this.eventRepository = eventRepository;
         this.registrationRepository = registrationRepository;
+        this.staffUserRepository = staffUserRepository;
+        this.auditService = auditService;
+        this.events = events;
     }
 
     /**
@@ -112,7 +123,10 @@ public class RegistrationService {
         registration.setStatus(full ? RegistrationStatus.WAITLISTED : RegistrationStatus.CONFIRMED);
         registrationRepository.save(registration);
 
-        return toTicket(registration);
+        var ticket = toTicket(registration);
+        // sent after the transaction commits (see TicketEmailSender), never for a rolled-back registration
+        events.publishEvent(new TicketEmailEvent(TicketEmailEvent.Kind.REGISTERED, email, ticket));
+        return ticket;
     }
 
     /** Attendee cancels their own ticket from the lookup page (code + email must match). */
@@ -126,17 +140,17 @@ public class RegistrationService {
         if (!registration.getEmail().equals(email)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found");
         }
-        return cancel(registration);
+        return cancel(registration, null);
     }
 
     /** Staff cancel any registration of this event from the attendee list. */
     @Transactional
-    public TicketResponse cancelByStaff(Long eventId, String ticketCode) {
+    public TicketResponse cancelByStaff(Long eventId, String ticketCode, String staffUsername) {
         var registration = lockForCancel(eventId, ticketCode.trim());
         if (!registration.getEvent().getId().equals(eventId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found for this event");
         }
-        return cancel(registration);
+        return cancel(registration, staff(staffUsername));
     }
 
     /**
@@ -144,7 +158,7 @@ public class RegistrationService {
      * Locks the event (spot count) and the waitlisted row (so two staff can't promote twice).
      */
     @Transactional
-    public TicketResponse promoteFirstWaitlisted(Long eventId) {
+    public TicketResponse promoteFirstWaitlisted(Long eventId, String staffUsername) {
         var event = eventRepository.findByIdForUpdate(eventId).orElseThrow(() -> eventNotFound(eventId));
 
         if (EventTimes.isEnded(event, OffsetDateTime.now())) {
@@ -158,7 +172,10 @@ public class RegistrationService {
         }
 
         next.setStatus(RegistrationStatus.CONFIRMED);
-        return toTicket(next);
+        auditService.record(AuditAction.WAITLIST_PROMOTED, staff(staffUsername), event, next.getId(), describe(next));
+        var ticket = toTicket(next);
+        events.publishEvent(new TicketEmailEvent(TicketEmailEvent.Kind.PROMOTED, next.getEmail(), ticket));
+        return ticket;
     }
 
     /**
@@ -201,8 +218,12 @@ public class RegistrationService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found"));
     }
 
-    /** Checked-in tickets can't be cancelled; cancelling frees a spot (the status no longer counts). */
-    private TicketResponse cancel(Registration registration) {
+    /**
+     * Checked-in tickets can't be cancelled; cancelling frees a spot (the status no longer counts).
+     * staffUser null = the attendee cancelled it themself.
+     */
+    private TicketResponse cancel(Registration registration, StaffUser staffUser) {
+        var previous = registration.getStatus();
         switch (registration.getStatus()) {
             case CHECKED_IN -> throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "This ticket is already checked in and can't be cancelled");
@@ -213,7 +234,19 @@ public class RegistrationService {
                 registration.setCancelledAt(OffsetDateTime.now());
             }
         }
+        auditService.record(AuditAction.REGISTRATION_CANCELLED, staffUser, registration.getEvent(), registration.getId(),
+            describe(registration) + " · was " + previous + (staffUser == null ? " · by the attendee" : ""));
         return toTicket(registration);
+    }
+
+    private StaffUser staff(String username) {
+        return staffUserRepository.findByUsername(username).orElse(null);
+    }
+
+    /** "Maria Santos · ticket 1a2b3c4d…" for the audit log (start of the code only). */
+    static String describe(Registration registration) {
+        String code = registration.getTicketCode();
+        return registration.getFullName() + " · ticket " + (code.length() > 8 ? code.substring(0, 8) + "…" : code);
     }
 
     private long spotsTaken(Long eventId) {
