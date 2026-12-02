@@ -1,0 +1,65 @@
+import { Link, NavLink, Route, Routes, useNavigate } from 'react-router-dom'
+import { RequireStaff, useAuth } from './auth'
+import EventsPage from './pages/EventsPage'
+import EventPage from './pages/EventPage'
+import TicketPage from './pages/TicketPage'
+import LoginPage from './pages/LoginPage'
+import CheckinPage from './pages/CheckinPage'
+import AttendeesPage from './pages/AttendeesPage'
+import CreateEventPage from './pages/CreateEventPage'
+import NotFoundPage from './pages/NotFoundPage'
+
+function Header() {
+  const { user, logout } = useAuth()
+  const navigate = useNavigate()
+
+  async function handleLogout() {
+    await logout()
+    navigate('/')
+  }
+
+  return (
+    <header className="site-header">
+      <div className="container header-inner">
+        <Link to="/" className="brand">Event Check-in</Link>
+        <nav className="nav">
+          <NavLink to="/" end>Events</NavLink>
+          {user ? (
+            <>
+              <NavLink to="/staff/checkin">Check-in</NavLink>
+              {user.role === 'ORGANIZER' && <NavLink to="/staff/events/new">New event</NavLink>}
+              <span className="nav-user">{user.username} · {user.role.toLowerCase()}</span>
+              <button type="button" className="link-button" onClick={handleLogout}>Log out</button>
+            </>
+          ) : (
+            <NavLink to="/staff/login">Staff login</NavLink>
+          )}
+        </nav>
+      </div>
+    </header>
+  )
+}
+
+export default function App() {
+  return (
+    <>
+      <Header />
+      <main className="container">
+        <Routes>
+          {/* Public: attendees */}
+          <Route path="/" element={<EventsPage />} />
+          <Route path="/events/:id" element={<EventPage />} />
+          <Route path="/tickets/:code" element={<TicketPage />} />
+
+          {/* Staff and organizers */}
+          <Route path="/staff/login" element={<LoginPage />} />
+          <Route path="/staff/checkin" element={<RequireStaff><CheckinPage /></RequireStaff>} />
+          <Route path="/staff/events/:id/attendees" element={<RequireStaff><AttendeesPage /></RequireStaff>} />
+          <Route path="/staff/events/new" element={<RequireStaff role="ORGANIZER"><CreateEventPage /></RequireStaff>} />
+
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </main>
+    </>
+  )
+}
