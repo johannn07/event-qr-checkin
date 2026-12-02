@@ -133,6 +133,7 @@ main.container { padding-top: 32px; padding-bottom: 64px; }
 .badge-success { background: var(--success-soft); color: var(--success); }
 .badge-neutral { background: var(--border); color: var(--muted); }
 .badge-error { background: var(--error-soft); color: var(--error); }
+.badge-warning { background: var(--warning-soft); color: var(--warning); }
 
 /* Forms */
 form { display: grid; gap: 16px; }
@@ -304,3 +305,17 @@ th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: u
 .total-label { font-size: 0.8rem; color: var(--muted); }
 .total-value { font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ticket-cell { font-size: 0.8rem; }
+
+/* Level 2 */
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.actions .button { padding: 8px 14px; }
+.button-small { padding: 6px 12px; font-size: 0.85rem; }
+.button-danger { background: var(--error); }
+.button-danger:hover { background: #991b1b; }
+.status-cell { display: grid; gap: 2px; justify-items: start; }
+.status-detail { font-size: 0.75rem; white-space: normal; max-width: 220px; }
+tr.row-muted td { color: var(--muted); }
+.ticket-state { margin: 16px 0; text-align: center; }
+.ticket-state .result-title { font-size: 1.2rem; }
+.live-counter { margin: 0; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.live-counter strong { font-size: 1.6rem; }

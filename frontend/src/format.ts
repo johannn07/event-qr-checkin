@@ -30,3 +30,21 @@ export function formatEventTime(startsAt: string, endsAt: string | null): string
   const start = formatDateTime(startsAt)
   return endsAt ? `${start} – ${formatTime(endsAt)}` : start
 }
+
+const manilaDate = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
+const manilaClock = new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
+/** ISO timestamp → "2026-12-12" (Manila), for <input type="date"> */
+export function toManilaDateInput(iso: string): string {
+  return manilaDate.format(new Date(iso))
+}
+
+/** ISO timestamp → "18:00" (Manila), for <input type="time"> */
+export function toManilaTimeInput(iso: string): string {
+  return manilaClock.format(new Date(iso))
+}
+
+/** "2026-12-12" + "18:00" (Manila) → "2026-12-12T18:00:00+08:00" for the API */
+export function manilaIso(date: string, time: string): string {
+  return `${date}T${time}:00+08:00`
+}

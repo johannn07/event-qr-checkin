@@ -4,7 +4,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { api, ApiError, type TicketResponse } from '../api'
 import { formatDateTime, formatEventTime } from '../format'
 
-type LocationState = { ticket?: TicketResponse; justRegistered?: boolean } | null
+type LocationState = { ticket?: TicketResponse; email?: string; justRegistered?: boolean } | null
 
 /**
  * /tickets        → "Find my ticket" form
@@ -18,14 +18,31 @@ export default function TicketPage() {
   const state = location.state as LocationState
 
   const [ticket, setTicket] = useState<TicketResponse | null>(state?.ticket ?? null)
+  // code + email proves the ticket is theirs; kept so they can cancel without retyping
+  const [email, setEmail] = useState(state?.email ?? '')
 
   if (ticket) {
-    return <TicketView ticket={ticket} justRegistered={!!state?.justRegistered} />
+    return (
+      <TicketView
+        ticket={ticket}
+        email={email}
+        justRegistered={!!state?.justRegistered}
+        onChange={setTicket}
+      />
+    )
   }
-  return <LookupForm initialCode={codeParam} onFound={setTicket} />
+  return (
+    <LookupForm
+      initialCode={codeParam}
+      onFound={(t, e) => {
+        setEmail(e)
+        setTicket(t)
+      }}
+    />
+  )
 }
 
-function LookupForm({ initialCode, onFound }: { initialCode: string; onFound: (t: TicketResponse) => void }) {
+function LookupForm({ initialCode, onFound }: { initialCode: string; onFound: (t: TicketResponse, email: string) => void }) {
   const [code, setCode] = useState(initialCode)
   const [email, setEmail] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -36,7 +53,7 @@ function LookupForm({ initialCode, onFound }: { initialCode: string; onFound: (t
     setError(null)
     setSubmitting(true)
     try {
-      onFound(await api.lookupTicket(code.trim(), email.trim()))
+      onFound(await api.lookupTicket(code.trim(), email.trim()), email.trim())
     } catch (err) {
       setError(err instanceof ApiError && err.status === 404
         ? 'Ticket not found. Check the ticket code and the email you registered with.'
@@ -49,7 +66,7 @@ function LookupForm({ initialCode, onFound }: { initialCode: string; onFound: (t
   return (
     <section className="card" style={{ maxWidth: 440, margin: '0 auto' }}>
       <h1>Find my ticket</h1>
-      <p className="muted">Enter your ticket code and the email you registered with.</p>
+      <p className="muted">Enter your ticket code and the email you registered with. You can also cancel your registration from here.</p>
       <form onSubmit={handleSubmit}>
         <div className="field">
           <label htmlFor="lookupCode">Ticket code</label>
@@ -83,8 +100,15 @@ function LookupForm({ initialCode, onFound }: { initialCode: string; onFound: (t
   )
 }
 
-function TicketView({ ticket, justRegistered }: { ticket: TicketResponse; justRegistered: boolean }) {
+function TicketView({ ticket, email, justRegistered, onChange }: {
+  ticket: TicketResponse
+  email: string
+  justRegistered: boolean
+  onChange: (t: TicketResponse) => void
+}) {
   const [copied, setCopied] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
+  const [cancelError, setCancelError] = useState<string | null>(null)
 
   async function copyCode() {
     try {
@@ -96,43 +120,99 @@ function TicketView({ ticket, justRegistered }: { ticket: TicketResponse; justRe
     }
   }
 
+  async function cancel() {
+    const what = ticket.status === 'WAITLISTED' ? 'leave the waitlist' : 'cancel your registration'
+    if (!window.confirm(`Do you want to ${what} for ${ticket.eventName}? This can't be undone.`)) return
+    setCancelling(true)
+    setCancelError(null)
+    try {
+      onChange(await api.cancelTicket(ticket.ticketCode, email))
+    } catch (err) {
+      setCancelError(err instanceof Error ? err.message : 'Could not cancel. Please try again.')
+    } finally {
+      setCancelling(false)
+    }
+  }
+
+  // Only a confirmed or checked-in ticket gets a QR; waitlisted and cancelled tickets can't be scanned in
+  const hasQr = ticket.status === 'CONFIRMED' || ticket.status === 'CHECKED_IN'
+  const canCancel = (ticket.status === 'CONFIRMED' || ticket.status === 'WAITLISTED') && !!email
+
   return (
     <div className="stack">
-      {justRegistered && (
+      {justRegistered && ticket.status === 'CONFIRMED' && (
         <p className="alert alert-success no-print">
           You're registered! Save your ticket code — you can find this ticket again with the code and your email.
         </p>
       )}
+      {justRegistered && ticket.status === 'WAITLISTED' && (
+        <p className="alert alert-warning no-print">
+          You're on the waitlist. Save your ticket code to check your position later.
+        </p>
+      )}
 
       <section className="card ticket">
-        <p className="muted" style={{ margin: 0 }}>Ticket for</p>
+        <p className="muted" style={{ margin: 0 }}>{hasQr ? 'Ticket for' : 'Registration for'}</p>
         <h1>{ticket.eventName}</h1>
         <p className="muted" style={{ margin: 0 }}>{formatEventTime(ticket.startsAt, ticket.endsAt)}</p>
         {ticket.venue && <p className="muted" style={{ margin: 0 }}>{ticket.venue}</p>}
 
-        {/* The QR encodes only the ticket code; staff scan it or type it into the check-in page */}
-        <div className="ticket-qr">
-          <QRCodeSVG value={ticket.ticketCode} size={220} marginSize={0} />
-        </div>
+        {hasQr ? (
+          // The QR encodes only the ticket code; staff scan it or type it into the check-in page
+          <div className="ticket-qr">
+            <QRCodeSVG value={ticket.ticketCode} size={220} marginSize={0} />
+          </div>
+        ) : ticket.status === 'WAITLISTED' ? (
+          <div className="ticket-state alert alert-warning">
+            <p className="result-title">You are #{ticket.waitlistPosition} on the waitlist</p>
+            <p style={{ margin: '4px 0 0' }}>
+              Not confirmed yet, so there is no ticket QR. If a spot opens, staff will confirm you and your QR appears here.
+            </p>
+          </div>
+        ) : (
+          <div className="ticket-state alert alert-error">
+            <p className="result-title">Cancelled</p>
+            <p style={{ margin: '4px 0 0' }}>This registration was cancelled and can't be used to check in.</p>
+          </div>
+        )}
 
         <h2 style={{ marginBottom: 4 }}>{ticket.fullName}</h2>
-        <p style={{ margin: '0 0 16px' }}>
-          {ticket.checkedInAt
-            ? <span className="badge badge-success">Checked in · {formatDateTime(ticket.checkedInAt)}</span>
-            : <span className="badge badge-neutral">Not checked in yet</span>}
-        </p>
+        {hasQr && (
+          <p style={{ margin: '0 0 16px' }}>
+            {ticket.checkedInAt
+              ? <span className="badge badge-success">Checked in · {formatDateTime(ticket.checkedInAt)}</span>
+              : <span className="badge badge-neutral">Confirmed · not checked in yet</span>}
+          </p>
+        )}
 
         <p className="muted" style={{ margin: '0 0 4px', fontSize: '0.8rem' }}>Ticket code</p>
         <p className="ticket-code mono">{ticket.ticketCode}</p>
-        <div className="no-print" style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
+        <div className="no-print actions" style={{ justifyContent: 'center' }}>
           <button type="button" className="button-secondary" onClick={copyCode}>
             {copied ? 'Copied!' : 'Copy code'}
           </button>
-          <button type="button" className="button-secondary" onClick={() => window.print()}>
-            Print
-          </button>
+          {hasQr && (
+            <button type="button" className="button-secondary" onClick={() => window.print()}>
+              Print
+            </button>
+          )}
         </div>
       </section>
+
+      {canCancel && (
+        <section className="card no-print" style={{ maxWidth: 420, margin: '0 auto', width: '100%' }}>
+          <h2>Can't make it?</h2>
+          <p className="muted" style={{ marginTop: 0 }}>
+            {ticket.status === 'WAITLISTED'
+              ? 'Leave the waitlist so the next person moves up.'
+              : 'Cancel your registration to free your spot for someone on the waitlist.'}
+          </p>
+          {cancelError && <p className="alert alert-error" role="alert">{cancelError}</p>}
+          <button type="button" className="button-danger" onClick={cancel} disabled={cancelling}>
+            {cancelling ? 'Cancelling…' : ticket.status === 'WAITLISTED' ? 'Leave the waitlist' : 'Cancel registration'}
+          </button>
+        </section>
+      )}
 
       <p className="no-print" style={{ textAlign: 'center' }}>
         <Link to={`/events/${ticket.eventId}`}>Back to event</Link>

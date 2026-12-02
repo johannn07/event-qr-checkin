@@ -26,4 +26,10 @@ public class TicketController {
         return registrationService.lookupTicket(request);
     }
 
+    /** Attendee cancels their own ticket: same code + email check as lookup. */
+    @PostMapping("/cancel")
+    public TicketResponse cancelTicket(@Valid @RequestBody TicketLookupRequest request) {
+        return registrationService.cancelOwnTicket(request);
+    }
+
 }

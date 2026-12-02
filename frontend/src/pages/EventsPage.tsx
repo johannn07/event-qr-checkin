@@ -38,6 +38,9 @@ export default function EventsPage() {
             {event.venue && <span>{event.venue}</span>}
           </div>
           <Capacity event={event} />
+          {!event.ended && event.waitlisted > 0 && (
+            <span className="muted" style={{ fontSize: '0.85rem' }}>{event.waitlisted} on the waitlist</span>
+          )}
         </Link>
       ))}
     </div>

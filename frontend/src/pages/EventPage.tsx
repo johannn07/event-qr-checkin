@@ -34,6 +34,8 @@ export default function EventPage() {
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
+  const full = !!event && event.spotsLeft === 0
+
   useEffect(() => {
     api.getEvent(id)
       .then(setEvent)
@@ -43,6 +45,7 @@ export default function EventPage() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
+    const joinWaitlist = full
     setSubmitError(null)
 
     const errors = validate(fullName, email, mobile)
@@ -55,10 +58,12 @@ export default function EventPage() {
         fullName: fullName.trim(),
         email: email.trim(),
         mobile: mobile.trim(),
+        waitlist: joinWaitlist,
       })
-      navigate(`/tickets/${ticket.ticketCode}`, { state: { ticket, justRegistered: true } })
+      // the email lets the attendee cancel from the ticket page without typing it again
+      navigate(`/tickets/${ticket.ticketCode}`, { state: { ticket, email: email.trim(), justRegistered: true } })
     } catch (err) {
-      // 409 = duplicate email or event full; the backend message says which
+      // 409 = duplicate email, event full, or closed; the backend message says which
       setSubmitError(err instanceof Error ? err.message : 'Registration failed.')
       if (err instanceof ApiError && err.status === 409) {
         api.getEvent(id).then(setEvent).catch(() => {}) // refresh spots left
@@ -71,21 +76,25 @@ export default function EventPage() {
   if (loadError) return <p className="alert alert-error">{loadError} <Link to="/">Back to events</Link></p>
   if (!event) return <p className="muted">Loading event…</p>
 
-  const full = event.spotsLeft === 0
-  // Ended wins over Full: an old event that happened to sell out should say "Ended"
-  const closedLabel = event.ended ? 'Ended' : full ? 'Full' : null
+  // Ended wins over Closed: an old event should just say "Ended".
+  // A full event is NOT closed: attendees can join the waitlist instead.
+  const closedLabel = event.ended ? 'Ended' : event.status === 'CLOSED' ? 'Registration closed' : null
 
   return (
     <div className="grid-2">
       <section className="card">
         <h1>{event.name}</h1>
-        {closedLabel && <span className="badge badge-error">{closedLabel}</span>}
+        {closedLabel
+          ? <span className="badge badge-error">{closedLabel}</span>
+          : full && <span className="badge badge-error">Full</span>}
+        {event.status === 'DRAFT' && <span className="badge badge-warning" style={{ marginLeft: 8 }}>Draft · only staff can see this</span>}
         <div className="meta">
           <span>{formatEventTime(event.startsAt, event.endsAt)}</span>
           {event.venue && <span>{event.venue}</span>}
         </div>
         {event.description && <p>{event.description}</p>}
         <Capacity event={event} />
+        {event.waitlisted > 0 && <p className="muted" style={{ margin: '8px 0 0' }}>{event.waitlisted} on the waitlist</p>}
         {user && (
           <p className="no-print">
             <Link to={`/staff/events/${event.id}/attendees`}>View attendee list →</Link>
@@ -94,10 +103,16 @@ export default function EventPage() {
       </section>
 
       <section className="card">
-        <h2>Register</h2>
+        <h2>{full && !closedLabel ? 'Join the waitlist' : 'Register'}</h2>
         {closedLabel && (
           <p className="alert alert-warning">
-            {event.ended ? 'This event has ended.' : 'This event is full.'} Registration is closed.
+            {event.ended ? 'This event has ended.' : 'This event is closed.'} Registration is closed.
+          </p>
+        )}
+        {full && !closedLabel && (
+          <p className="alert alert-warning">
+            This event is full. Join the waitlist and staff will confirm you if a spot opens.
+            You won't get a working ticket until then.
           </p>
         )}
         <form onSubmit={handleSubmit} noValidate>
@@ -152,7 +167,7 @@ export default function EventPage() {
           {submitError && <p className="alert alert-error">{submitError}</p>}
 
           <button type="submit" disabled={submitting || !!closedLabel}>
-            {closedLabel ?? (submitting ? 'Registering…' : 'Get my ticket')}
+            {closedLabel ?? (submitting ? 'Sending…' : full ? 'Join the waitlist' : 'Get my ticket')}
           </button>
         </form>
       </section>

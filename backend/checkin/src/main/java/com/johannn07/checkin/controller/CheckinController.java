@@ -25,4 +25,9 @@ public class CheckinController {
     public TicketResponse checkIn(@Valid @RequestBody CheckinRequest request, Authentication auth) {
         return checkinService.checkIn(request.eventId(), request.ticketCode(), auth.getName());
     }
+
+    @PostMapping("/undo")
+    public TicketResponse undo(@Valid @RequestBody CheckinRequest request, Authentication auth) {
+        return checkinService.undoCheckIn(request.eventId(), request.ticketCode(), auth.getName());
+    }
 }

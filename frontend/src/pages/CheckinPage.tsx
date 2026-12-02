@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { api, ApiError, isUnauthorized, type EventResponse, type TicketResponse } from '../api'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { api, ApiError, isUnauthorized, type DashboardEventResponse, type TicketResponse } from '../api'
 import { formatDateTime, formatEventTime } from '../format'
 
 // html5-qrcode is large; load it only when staff open the camera tab
@@ -9,7 +9,10 @@ const QrScanner = lazy(() => import('../components/QrScanner'))
 type Result =
   | { kind: 'success'; ticket: TicketResponse }
   | { kind: 'already'; message: string }
+  /** 422: waitlisted ("On waitlist — not confirmed") or cancelled */
+  | { kind: 'rejected'; message: string }
   | { kind: 'notFound' }
+  | { kind: 'undone'; name: string }
   | { kind: 'error'; message: string }
 
 /** Accepts a bare ticket code or a pasted ticket link (…/tickets/<code>). */
@@ -40,8 +43,9 @@ function save(key: string, value: string) {
   }
 }
 
-/** Saved event if it's still listed, else the first one open for check-in today, else the next upcoming. */
-function pickDefaultEvent(events: EventResponse[]): number | null {
+/** ?event= from the dashboard, else the saved event, else the first one open for check-in today, else the next upcoming. */
+function pickDefaultEvent(events: DashboardEventResponse[], fromUrl: number): number | null {
+  if (events.some((e) => e.id === fromUrl)) return fromUrl
   const saved = Number(loadSaved(EVENT_KEY))
   if (events.some((e) => e.id === saved)) return saved
   return (events.find((e) => e.checkinOpen) ?? events[0])?.id ?? null
@@ -49,9 +53,10 @@ function pickDefaultEvent(events: EventResponse[]): number | null {
 
 export default function CheckinPage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const inputRef = useRef<HTMLInputElement>(null)
   const [mode, setMode] = useState<Mode>(() => (loadSaved(MODE_KEY) === 'camera' ? 'camera' : 'manual'))
-  const [events, setEvents] = useState<EventResponse[] | null>(null)
+  const [events, setEvents] = useState<DashboardEventResponse[] | null>(null)
   const [eventId, setEventId] = useState<number | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [code, setCode] = useState('')
@@ -64,19 +69,39 @@ export default function CheckinPage() {
   const busyRef = useRef(false)
   const lastScanRef = useRef<string | null>(null)
 
-  // Staff pick the event first; ended events are left out of the list
+  // Staff pick the event first; ended and draft events are left out (closed events still check in)
+  const eventFromUrl = Number(searchParams.get('event'))
   useEffect(() => {
-    api.listEvents()
+    api.dashboard()
       .then((all) => {
-        const open = all.filter((e) => !e.ended)
+        const open = all.filter((e) => !e.ended && e.status !== 'DRAFT')
         setEvents(open)
-        setEventId(pickDefaultEvent(open))
+        setEventId(pickDefaultEvent(open, eventFromUrl))
       })
-      .catch((err: Error) => setLoadError(err.message))
-  }, [])
+      .catch((err: Error) => {
+        if (isUnauthorized(err)) {
+          navigate('/staff/login', { state: { from: '/staff/checkin' } })
+          return
+        }
+        setLoadError(err.message)
+      })
+  }, [eventFromUrl, navigate])
 
   const event = events?.find((e) => e.id === eventId) ?? null
   const canCheckIn = !!event?.checkinOpen
+
+  // Live "18 / 25 checked in": refreshed after every check-in or undo, and every 15 s for other staff devices
+  const [counts, setCounts] = useState<DashboardEventResponse | null>(null)
+  const refreshCounts = useCallback(() => {
+    if (eventId === null) return
+    api.dashboardEvent(eventId).then(setCounts).catch(() => {})
+  }, [eventId])
+  useEffect(() => {
+    refreshCounts()
+    const timer = setInterval(refreshCounts, 15000)
+    return () => clearInterval(timer)
+  }, [refreshCounts])
+  const liveCounts = counts?.id === eventId ? counts : null
 
   async function checkIn(ticketCode: string): Promise<Result['kind'] | null> {
     if (!event) return null
@@ -94,6 +119,7 @@ export default function CheckinPage() {
       }
       let next: Result
       if (err instanceof ApiError && err.status === 409) next = { kind: 'already', message: err.message }
+      else if (err instanceof ApiError && err.status === 422) next = { kind: 'rejected', message: err.message }
       else if (err instanceof ApiError && err.status === 404) next = { kind: 'notFound' }
       else next = { kind: 'error', message: err instanceof Error ? err.message : 'Check-in failed.' }
       setResult(next)
@@ -101,6 +127,24 @@ export default function CheckinPage() {
     } finally {
       busyRef.current = false
       setSubmitting(false)
+      refreshCounts()
+    }
+  }
+
+  async function undo(ticket: TicketResponse) {
+    if (!event) return
+    try {
+      await api.undoCheckIn(event.id, ticket.ticketCode)
+      setResult({ kind: 'undone', name: ticket.fullName })
+      lastScanRef.current = null // the same QR can be scanned again
+    } catch (err) {
+      if (isUnauthorized(err)) {
+        navigate('/staff/login', { state: { from: '/staff/checkin' } })
+        return
+      }
+      setResult({ kind: 'error', message: err instanceof Error ? err.message : 'Could not undo the check-in.' })
+    } finally {
+      refreshCounts()
     }
   }
 
@@ -160,6 +204,11 @@ export default function CheckinPage() {
           </select>
           {event && <span className="hint">{formatEventTime(event.startsAt, event.endsAt)}{event.venue && ` · ${event.venue}`}</span>}
         </div>
+        {liveCounts && (
+          <p className="live-counter" aria-live="polite">
+            <strong>{liveCounts.checkedIn} / {liveCounts.confirmed}</strong> checked in
+          </p>
+        )}
         {event && !canCheckIn && (
           <p className="alert alert-warning" style={{ margin: 0 }}>
             Check-in for this event opens on the event day.
@@ -223,12 +272,12 @@ export default function CheckinPage() {
         )}
       </section>
 
-      {result && <ResultCard result={result} />}
+      {result && <ResultCard result={result} onUndo={undo} />}
     </div>
   )
 }
 
-function ResultCard({ result }: { result: Result }) {
+function ResultCard({ result, onUndo }: { result: Result; onUndo: (ticket: TicketResponse) => void }) {
   switch (result.kind) {
     case 'success':
       return (
@@ -238,6 +287,10 @@ function ResultCard({ result }: { result: Result }) {
           <p className="muted" style={{ margin: 0 }}>
             {result.ticket.checkedInAt && formatDateTime(result.ticket.checkedInAt)}
           </p>
+          <button type="button" className="button-secondary button-small" style={{ marginTop: 12 }}
+            onClick={() => onUndo(result.ticket)}>
+            Undo check-in
+          </button>
         </section>
       )
     case 'already':
@@ -246,6 +299,19 @@ function ResultCard({ result }: { result: Result }) {
           <p className="result-title">! Already checked in</p>
           <p style={{ margin: '8px 0 0' }}>{result.message}</p>
         </section>
+      )
+    case 'rejected':
+      return (
+        <section className="card alert-error result" role="alert">
+          <p className="result-title">✗ {result.message}</p>
+          <p style={{ margin: '8px 0 0' }}>Do not let this ticket in.</p>
+        </section>
+      )
+    case 'undone':
+      return (
+        <p className="alert alert-warning" role="status">
+          Check-in undone for {result.name}. Their ticket can be checked in again.
+        </p>
       )
     case 'notFound':
       return (
