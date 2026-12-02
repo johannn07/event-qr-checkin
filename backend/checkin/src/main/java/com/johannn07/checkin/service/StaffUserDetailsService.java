@@ -22,7 +22,7 @@ public class StaffUserDetailsService implements UserDetailsService {
             .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));
         return User.withUsername(user.getUsername())
             .password(user.getPasswordHash())
-            .roles("STAFF")
+            .roles(user.getRole())
             .build();
     }
 }
