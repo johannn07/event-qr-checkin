@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
@@ -20,6 +21,8 @@ import org.springframework.web.util.UriUtils;
 import com.johannn07.checkin.dto.TicketResponse;
 import com.johannn07.checkin.entity.RegistrationStatus;
 import com.johannn07.checkin.service.EventTimes;
+
+import jakarta.mail.internet.MimeMessage;
 
 /**
  * Sends the registration and waitlist-promotion emails over SMTP (Mailtrap, Ethereal or Resend
@@ -52,7 +55,11 @@ public class TicketEmailSender {
         this.publicUrl = publicUrl.replaceAll("/+$", "");
     }
 
-    @Async
+    /** Waits before each retry. Sandbox SMTP servers (Mailtrap free) refuse bursts of emails. */
+    private static final long[] RETRY_DELAYS_MILLIS = {2_000, 5_000, 10_000};
+
+    // "emailExecutor" has one thread, so emails go out one after another instead of in a burst
+    @Async("emailExecutor")
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void send(TicketEmailEvent email) {
         var ticket = email.ticket();
@@ -64,8 +71,9 @@ public class TicketEmailSender {
             return;
         }
 
+        MimeMessage message;
         try {
-            var message = sender.createMimeMessage();
+            message = sender.createMimeMessage();
             var helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
             helper.setFrom(from);
             helper.setTo(email.to());
@@ -76,11 +84,31 @@ public class TicketEmailSender {
                 // inline image (cid:ticket-qr), so the QR shows in the email without loading anything
                 helper.addInline("ticket-qr", new ByteArrayResource(QrCodes.png(ticket.ticketCode(), 300)), "image/png");
             }
-            sender.send(message);
-            log.info("Email sent: \"{}\" (ticket {}…)", subject, shortCode(ticket));
         } catch (Exception e) {
-            // the registration is already saved; a failed email must not undo it
-            log.warn("Email failed: \"{}\" (ticket {}…): {}", subject, shortCode(ticket), e.getMessage());
+            log.warn("Email not built: \"{}\" (ticket {}…): {}", subject, shortCode(ticket), e.getMessage());
+            return;
+        }
+
+        // the registration is already saved; a failed email must never undo it, so failures are only logged
+        for (int attempt = 0; ; attempt++) {
+            try {
+                sender.send(message);
+                log.info("Email sent: \"{}\" (ticket {}…)", subject, shortCode(ticket));
+                return;
+            } catch (MailException e) {
+                if (attempt >= RETRY_DELAYS_MILLIS.length) {
+                    log.warn("Email failed: \"{}\" (ticket {}…): {}", subject, shortCode(ticket), e.getMessage());
+                    return;
+                }
+                log.info("Email retry {} in {} ms: \"{}\" ({})", attempt + 1, RETRY_DELAYS_MILLIS[attempt], subject,
+                    e.getMessage());
+                try {
+                    Thread.sleep(RETRY_DELAYS_MILLIS[attempt]);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
         }
     }
 
