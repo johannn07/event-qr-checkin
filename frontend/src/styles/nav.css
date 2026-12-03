@@ -1,0 +1,83 @@
+/* Header navigation: one row with icons on wide screens, a menu panel on phones. 44px tap targets. */
+
+.nav a, .nav .nav-logout {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+}
+.nav a svg, .nav-logout svg { flex: none; opacity: 0.8; }
+.nav a.active svg { opacity: 1; color: var(--accent); }
+.nav-logout { color: var(--muted); font-size: inherit; }
+.nav-logout:hover { background: var(--surface-2); color: var(--text); }
+.nav-group-label { display: none; }
+
+.menu-toggle {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  font-size: 0.92rem;
+}
+.menu-toggle:hover { background: var(--surface-2); color: var(--text); }
+
+.menu-scrim { display: none; }
+
+/* Wide screens with many links: hide the icons so one row still fits */
+@media (min-width: 1081px) {
+  .nav a svg, .nav-logout svg { display: none; }
+}
+
+/* Phones and small tablets: the links fold into a panel under the header */
+@media (max-width: 1080px) {
+  .header-inner { flex-wrap: nowrap; }
+  .menu-toggle { display: inline-flex; }
+
+  .nav {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 11;
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    max-height: calc(100dvh - 72px);
+    overflow-y: auto;
+    padding: 10px 16px 18px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    font-size: 1rem;
+  }
+  .site-header[data-menu-open='true'] .nav { display: flex; animation: menu-in 0.2s var(--ease) both; }
+  .site-header[data-menu-open='true'] .menu-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    top: 100%;
+    z-index: 10;
+    height: 100dvh;
+    background: rgb(20 18 14 / 0.3);
+  }
+
+  .nav a, .nav .nav-logout { width: 100%; min-height: 48px; justify-content: flex-start; }
+  .nav-divider { width: auto; height: 1px; margin: 8px 0; }
+  .nav-group-label {
+    display: block;
+    padding: 4px 12px 2px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .nav-user { padding: 6px 12px; }
+}
+
+@keyframes menu-in { from { opacity: 0; transform: translateY(-6px); } }

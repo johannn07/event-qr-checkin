@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ApiError } from '../api'
 import { useAuth } from '../auth'
+import BackLink from '../components/BackLink'
+import '../styles/staff.css'
 
 export default function LoginPage() {
   const { user, login } = useAuth()
@@ -35,7 +37,8 @@ export default function LoginPage() {
 
   return (
     <section className="card" style={{ maxWidth: 400, margin: '0 auto' }}>
-      <h1>Staff login</h1>
+      <BackLink to="/" label="Events" />
+      <h1 style={{ marginTop: 12 }}>Staff login</h1>
       <p className="muted">For door staff and organizers.</p>
       <form onSubmit={handleSubmit}>
         <div className="field">

@@ -1,5 +1,6 @@
-import { Link, NavLink, Route, Routes, useNavigate } from 'react-router-dom'
-import { RequireStaff, useAuth } from './auth'
+import { Route, Routes } from 'react-router-dom'
+import { RequireStaff } from './auth'
+import Header from './components/Header'
 import EventsPage from './pages/EventsPage'
 import EventPage from './pages/EventPage'
 import TicketPage from './pages/TicketPage'
@@ -12,50 +13,12 @@ import AuditLogPage from './pages/AuditLogPage'
 import StaffUsersPage from './pages/StaffUsersPage'
 import NotFoundPage from './pages/NotFoundPage'
 
-function Header() {
-  const { user, logout } = useAuth()
-  const navigate = useNavigate()
-
-  async function handleLogout() {
-    await logout()
-    navigate('/')
-  }
-
-  return (
-    <header className="site-header">
-      <div className="container header-inner">
-        <Link to="/" className="brand">Event Check-in</Link>
-        <nav className="nav">
-          <NavLink to="/" end>Events</NavLink>
-          <NavLink to="/tickets">Find my ticket</NavLink>
-          {user ? (
-            <>
-              <NavLink to="/staff/dashboard">Dashboard</NavLink>
-              <NavLink to="/staff/checkin">Check-in</NavLink>
-              {user.role === 'ORGANIZER' && (
-                <>
-                  <NavLink to="/staff/events/new">New event</NavLink>
-                  <NavLink to="/staff/audit">Audit log</NavLink>
-                  <NavLink to="/staff/users">Staff</NavLink>
-                </>
-              )}
-              <span className="nav-user">{user.username} · {user.role.toLowerCase()}</span>
-              <button type="button" className="link-button" onClick={handleLogout}>Log out</button>
-            </>
-          ) : (
-            <NavLink to="/staff/login">Staff login</NavLink>
-          )}
-        </nav>
-      </div>
-    </header>
-  )
-}
-
 export default function App() {
   return (
     <>
+      <a href="#main" className="skip-link">Skip to content</a>
       <Header />
-      <main className="container">
+      <main id="main" className="container">
         <Routes>
           {/* Public: attendees */}
           <Route path="/" element={<EventsPage />} />

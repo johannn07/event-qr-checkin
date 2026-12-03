@@ -1,8 +1,15 @@
-import { useState, type FormEvent } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { useRef, useState, type FormEvent } from 'react'
+import { useLocation, useParams } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
+import { CalendarPlus, Check, Copy, DownloadSimple, Printer } from '@phosphor-icons/react'
+import { downloadIcs } from '../calendar'
+import { downloadTicketImage } from '../ticketImage'
+import '../styles/attendee.css'
+import BackLink from '../components/BackLink'
 import { api, ApiError, isRateLimited, type TicketResponse } from '../api'
 import { formatDateTime, formatEventTime } from '../format'
+import { useConfirm } from '../hooks/useConfirm'
+import '../styles/staff.css'
 
 type LocationState = { ticket?: TicketResponse; email?: string; justRegistered?: boolean } | null
 
@@ -67,6 +74,7 @@ function LookupForm({ initialCode, onFound }: { initialCode: string; onFound: (t
 
   return (
     <section className="card" style={{ maxWidth: 440, margin: '0 auto' }}>
+      <BackLink to="/" label="All events" />
       <h1>Find my ticket</h1>
       <p className="muted">Enter your ticket code and the email you registered with. You can also cancel your registration from here.</p>
       <form onSubmit={handleSubmit}>
@@ -111,6 +119,7 @@ function TicketView({ ticket, email, justRegistered, onChange }: {
   const [copied, setCopied] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [cancelError, setCancelError] = useState<string | null>(null)
+  const [confirm, confirmDialog] = useConfirm()
 
   async function copyCode() {
     try {
@@ -123,8 +132,15 @@ function TicketView({ ticket, email, justRegistered, onChange }: {
   }
 
   async function cancel() {
-    const what = ticket.status === 'WAITLISTED' ? 'leave the waitlist' : 'cancel your registration'
-    if (!window.confirm(`Do you want to ${what} for ${ticket.eventName}? This can't be undone.`)) return
+    const waitlisted = ticket.status === 'WAITLISTED'
+    const ok = await confirm({
+      title: waitlisted ? 'Leave the waitlist?' : 'Cancel your registration?',
+      body: `${waitlisted ? 'You lose your place on the waitlist' : 'Your ticket stops working and your spot goes to the next person'} for ${ticket.eventName}. This cannot be undone.`,
+      confirmLabel: waitlisted ? 'Leave the waitlist' : 'Cancel registration',
+      cancelLabel: waitlisted ? 'Stay on the waitlist' : 'Keep my ticket',
+      danger: true,
+    })
+    if (!ok) return
     setCancelling(true)
     setCancelError(null)
     try {
@@ -136,12 +152,37 @@ function TicketView({ ticket, email, justRegistered, onChange }: {
     }
   }
 
+  const qrRef = useRef<HTMLDivElement>(null)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+
+  async function saveImage() {
+    const svg = qrRef.current?.querySelector('svg')
+    if (!svg) return
+    setSaving(true)
+    setSaveError(null)
+    try {
+      await downloadTicketImage(svg, {
+        ticketCode: ticket.ticketCode,
+        fullName: ticket.fullName,
+        eventName: ticket.eventName,
+        when: formatEventTime(ticket.startsAt, ticket.endsAt),
+        venue: ticket.venue,
+      })
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Could not save the image.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   // Only a confirmed or checked-in ticket gets a QR; waitlisted and cancelled tickets can't be scanned in
   const hasQr = ticket.status === 'CONFIRMED' || ticket.status === 'CHECKED_IN'
   const canCancel = (ticket.status === 'CONFIRMED' || ticket.status === 'WAITLISTED') && !!email
 
   return (
     <div className="stack">
+      <div className="ticket-back"><BackLink to={`/events/${ticket.eventId}`} label="Back to event" /></div>
       {justRegistered && ticket.status === 'CONFIRMED' && (
         <p className="alert alert-success no-print">
           You're registered! Save your ticket code — you can find this ticket again with the code and your email.
@@ -161,7 +202,7 @@ function TicketView({ ticket, email, justRegistered, onChange }: {
 
         {hasQr ? (
           // The QR encodes only the ticket code; staff scan it or type it into the check-in page
-          <div className="ticket-qr">
+          <div className="ticket-qr" ref={qrRef}>
             <QRCodeSVG value={ticket.ticketCode} size={220} marginSize={0} />
           </div>
         ) : ticket.status === 'WAITLISTED' ? (
@@ -178,6 +219,7 @@ function TicketView({ ticket, email, justRegistered, onChange }: {
           </div>
         )}
 
+        <div className="ticket-tear" aria-hidden="true" />
         <h2 style={{ marginBottom: 4 }}>{ticket.fullName}</h2>
         {hasQr && (
           <p style={{ margin: '0 0 16px' }}>
@@ -189,16 +231,33 @@ function TicketView({ ticket, email, justRegistered, onChange }: {
 
         <p className="muted" style={{ margin: '0 0 4px', fontSize: '0.8rem' }}>Ticket code</p>
         <p className="ticket-code mono">{ticket.ticketCode}</p>
-        <div className="no-print actions" style={{ justifyContent: 'center' }}>
-          <button type="button" className="button-secondary" onClick={copyCode}>
-            {copied ? 'Copied!' : 'Copy code'}
+        <div className="no-print ticket-actions">
+          <button type="button" className={`button-secondary${copied ? ' copied' : ''}`} onClick={copyCode}>
+            {copied
+              ? <><Check size={18} weight="bold" aria-hidden="true" /> Copied</>
+              : <><Copy size={18} aria-hidden="true" /> Copy code</>}
           </button>
           {hasQr && (
+            <button type="button" className="button-secondary" onClick={saveImage} disabled={saving}>
+              <DownloadSimple size={18} aria-hidden="true" /> {saving ? 'Saving…' : 'Save as image'}
+            </button>
+          )}
+          {ticket.status !== 'CANCELLED' && (
+            <button
+              type="button"
+              className="button-secondary"
+              onClick={() => downloadIcs({ id: ticket.eventId, name: ticket.eventName, venue: ticket.venue, startsAt: ticket.startsAt, endsAt: ticket.endsAt })}
+            >
+              <CalendarPlus size={18} aria-hidden="true" /> Add to calendar
+            </button>
+          )}
+          {hasQr && (
             <button type="button" className="button-secondary" onClick={() => window.print()}>
-              Print
+              <Printer size={18} aria-hidden="true" /> Print
             </button>
           )}
         </div>
+        {saveError && <p className="alert alert-error no-print" role="alert" style={{ marginTop: 12 }}>{saveError}</p>}
       </section>
 
       {canCancel && (
@@ -213,12 +272,10 @@ function TicketView({ ticket, email, justRegistered, onChange }: {
           <button type="button" className="button-danger" onClick={cancel} disabled={cancelling}>
             {cancelling ? 'Cancelling…' : ticket.status === 'WAITLISTED' ? 'Leave the waitlist' : 'Cancel registration'}
           </button>
+          {confirmDialog}
         </section>
       )}
 
-      <p className="no-print" style={{ textAlign: 'center' }}>
-        <Link to={`/events/${ticket.eventId}`}>Back to event</Link>
-      </p>
     </div>
   )
 }

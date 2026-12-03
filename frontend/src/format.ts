@@ -31,7 +31,16 @@ export function formatEventTime(startsAt: string, endsAt: string | null): string
   return endsAt ? `${start} – ${formatTime(endsAt)}` : start
 }
 
-const manilaDate = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
+const monthShort = new Intl.DateTimeFormat('en-PH', { timeZone: TIME_ZONE, month: 'short' })
+const dayOfMonth = new Intl.DateTimeFormat('en-PH', { timeZone: TIME_ZONE, day: 'numeric' })
+
+/** ISO timestamp → { month: "Dec", day: "12" } in Manila time, for the date tile on event cards */
+export function dateParts(iso: string): { month: string; day: string } {
+  const d = new Date(iso)
+  return { month: monthShort.format(d), day: dayOfMonth.format(d) }
+}
+
+const manilaDate =new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
 const manilaClock = new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
 /** ISO timestamp → "2026-12-12" (Manila), for <input type="date"> */
