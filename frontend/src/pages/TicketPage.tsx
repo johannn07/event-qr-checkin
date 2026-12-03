@@ -178,6 +178,7 @@ function TicketView({ ticket, email, justRegistered, onChange }: {
           </div>
         )}
 
+        <div className="ticket-tear" aria-hidden="true" />
         <h2 style={{ marginBottom: 4 }}>{ticket.fullName}</h2>
         {hasQr && (
           <p style={{ margin: '0 0 16px' }}>
