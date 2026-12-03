@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError, isUnauthorized, type EventStatus } from '../api'
 import { manilaIso, toManilaDateInput, toManilaTimeInput } from '../format'
+import { ArrowLeft } from '@phosphor-icons/react'
+import '../styles/staff.css'
 
 const STATUS_HELP: Record<EventStatus, string> = {
   DRAFT: 'Hidden from attendees.',
@@ -97,7 +99,7 @@ export default function EventFormPage() {
 
   return (
     <section className="card" style={{ maxWidth: 640, margin: '0 auto' }}>
-      <Link to="/staff/dashboard" className="muted">← Dashboard</Link>
+      <Link to="/staff/dashboard" className="back-link"><ArrowLeft size={16} aria-hidden="true" /> Dashboard</Link>
       <h1 style={{ marginTop: 8 }}>{editing ? 'Edit event' : 'New event'}</h1>
       <p className="muted">Times are in Cebu time (Asia/Manila, UTC+8).</p>
       <form onSubmit={handleSubmit} noValidate className="stack">

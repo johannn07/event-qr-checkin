@@ -7,6 +7,8 @@ import { downloadTicketImage } from '../ticketImage'
 import '../styles/attendee.css'
 import { api, ApiError, isRateLimited, type TicketResponse } from '../api'
 import { formatDateTime, formatEventTime } from '../format'
+import { useConfirm } from '../hooks/useConfirm'
+import '../styles/staff.css'
 
 type LocationState = { ticket?: TicketResponse; email?: string; justRegistered?: boolean } | null
 
@@ -115,6 +117,7 @@ function TicketView({ ticket, email, justRegistered, onChange }: {
   const [copied, setCopied] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [cancelError, setCancelError] = useState<string | null>(null)
+  const [confirm, confirmDialog] = useConfirm()
 
   async function copyCode() {
     try {
@@ -127,8 +130,15 @@ function TicketView({ ticket, email, justRegistered, onChange }: {
   }
 
   async function cancel() {
-    const what = ticket.status === 'WAITLISTED' ? 'leave the waitlist' : 'cancel your registration'
-    if (!window.confirm(`Do you want to ${what} for ${ticket.eventName}? This can't be undone.`)) return
+    const waitlisted = ticket.status === 'WAITLISTED'
+    const ok = await confirm({
+      title: waitlisted ? 'Leave the waitlist?' : 'Cancel your registration?',
+      body: `${waitlisted ? 'You lose your place on the waitlist' : 'Your ticket stops working and your spot goes to the next person'} for ${ticket.eventName}. This cannot be undone.`,
+      confirmLabel: waitlisted ? 'Leave the waitlist' : 'Cancel registration',
+      cancelLabel: waitlisted ? 'Stay on the waitlist' : 'Keep my ticket',
+      danger: true,
+    })
+    if (!ok) return
     setCancelling(true)
     setCancelError(null)
     try {
@@ -259,6 +269,7 @@ function TicketView({ ticket, email, justRegistered, onChange }: {
           <button type="button" className="button-danger" onClick={cancel} disabled={cancelling}>
             {cancelling ? 'Cancelling…' : ticket.status === 'WAITLISTED' ? 'Leave the waitlist' : 'Cancel registration'}
           </button>
+          {confirmDialog}
         </section>
       )}
 
