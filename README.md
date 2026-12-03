@@ -2,7 +2,9 @@
 
 Event registration with QR tickets and door check-in. Intern activity: **Cebu Dev Meetup 2026**.
 
-**Level reached:** Level 2 complete; Level 3 nearly done. Items 12 (camera scan), 13 (last-spot race), 14 (secure QR + rate limits), 15 (emails, checked in the Mailtrap sandbox) and 16 (roles + audit log) pass. Still pending: deploying (item 17; the brief requires a deployed link for Level 3). See the Level 3 checklist.
+**Live app:** https://event-qr-checkin-flame.vercel.app (API: https://event-qr-checkin-xp4x.onrender.com/api/health). The API is on Render's free plan and sleeps after 15 minutes idle, so the first page load can take about a minute.
+
+**Level reached:** Level 3. Items 12 (camera scan), 13 (last-spot race), 14 (secure QR + rate limits), 15 (emails, checked in the Mailtrap sandbox), 16 (roles + audit log) and 17 (HTTPS deploy on Render + Vercel) are built. Every check below passes locally; the last Level 3 check (phone + camera on the deployed link) is still to be run. See the Level 3 checklist.
 
 ## Tech stack
 
@@ -102,7 +104,7 @@ Ticket codes (what the QR holds) are random **UUID v4** values: 122 random bits 
 
 ## Deploy (Render + Vercel)
 
-Not deployed yet; everything needed is in the repo.
+Deployed: frontend https://event-qr-checkin-flame.vercel.app, backend https://event-qr-checkin-xp4x.onrender.com. Both builds come from `main`.
 
 **Backend on Render** (Web Service → Docker, root directory `backend/checkin`, uses `backend/checkin/Dockerfile`). Environment variables:
 
@@ -130,7 +132,7 @@ Safari on iPhone blocks cross-site cookies by default, so staff login from an iP
 - An event's start and end are on the same day
 - Undo keeps only the latest undo (who and when) per registration, not a full history
 - Ticket codes are random UUIDs rather than a short `CDM-XXXXXX` format
-- Not deployed yet (see **Deploy**)
+- The API runs on Render's free plan: it sleeps after 15 minutes idle (the next request takes about a minute), and staff sessions are kept in memory, so a restart or redeploy signs everyone out
 
 ## Acceptance checks — Level 1
 
@@ -174,4 +176,4 @@ Safari on iPhone blocks cross-site cookies by default, so staff login from an iP
 | Guess a sequential or edited ticket code: never valid | Pass |
 | Registration and waitlist-promotion emails arrive in the sandbox inbox with the QR or ticket link | Pass (Mailtrap sandbox: ticket with QR image + link, waitlist position, promotion with QR) |
 | Door staff cannot create or edit events; Organizer can | Pass (door staff get 403) |
-| The deployed link works on a phone over HTTPS, including the camera | Pending: not deployed yet (config is ready, see **Deploy**) |
+| The deployed link works on a phone over HTTPS, including the camera | Pending: deployed (links at the top); phone + camera run not done yet |
