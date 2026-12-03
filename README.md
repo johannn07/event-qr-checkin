@@ -1,10 +1,9 @@
 # event-qr-checkin
+Event registration with QR tickets and door check-in..
 
-Event registration with QR tickets and door check-in. Intern activity: **Cebu Dev Meetup 2026**.
+**Live app:** https://event-qr-checkin-flame.vercel.app
 
-**Live app:** https://event-qr-checkin-flame.vercel.app (API: https://event-qr-checkin-xp4x.onrender.com/api/health). The API is on Render's free plan and sleeps after 15 minutes idle, so the first page load can take about a minute.
-
-**Level reached:** Level 3. Items 12 (camera scan), 13 (last-spot race), 14 (secure QR + rate limits), 15 (emails, checked in the Mailtrap sandbox), 16 (roles + audit log) and 17 (HTTPS deploy on Render + Vercel) are built. Every check below passes locally; the last Level 3 check (phone + camera on the deployed link) is still to be run. See the Level 3 checklist.
+**Level reached:** Level 3.
 
 ## Tech stack
 
@@ -29,8 +28,6 @@ Requirements: Java 25, Node 20+, a Postgres database.
    npm run dev
    ```
 4. Open http://localhost:5173.
-
-Optional `.env` keys (all in `.env.example`): `MAIL_*` and `APP_PUBLIC_URL` for emails (empty `MAIL_HOST` = emails are only logged), `RATE_LIMIT_*` for the rate limits, and the production-only CORS / cookie keys below.
 
 ## Seed data
 
@@ -66,48 +63,53 @@ These are the `.env.example` values; use whatever you put in your `.env`.
 
 ## Features
 
-- Event list with Cebu date/time, venue, spots left, **Full** and **Ended** badges
-- Registration with field-level validation (client and server); duplicate email and capacity are checked on the server inside a row lock on the event
-- Ticket page with QR (encodes the ticket code), event, time, venue, name; works on phones
-- **Find my ticket** by ticket code + email; any wrong combination returns "Ticket not found" with no details
-- Staff sign-in; staff API routes are protected on the server (401 when signed out)
-- Check-in: choose the event, then type/paste or scan the code → **Checked in** (green) / **Already checked in** + first time (yellow) / **Invalid ticket** (red, unknown code or another event's code)
-- Attendee list with registered/capacity and checked-in/registered totals, search by name or ticket code
-- **Event management (organizer):** create and edit title, description, venue, date, start/end time, capacity, and status. Draft events are hidden from attendees; Closed events are hidden from the list and refuse new registrations (check-in still works). End must be after start, capacity ≥ 1, and capacity can't go below the confirmed + checked-in count (clear message)
-- **Waitlist:** when an event is full, attendees join the waitlist and see "You are #N on the waitlist" with no QR. Scanning a waitlisted code shows **On waitlist — not confirmed** (red). Staff promote the first waitlisted person from the attendee list (only when a spot is open)
-- **Cancel:** attendees cancel from the ticket lookup page (code + email); staff cancel from the attendee list. A cancelled ticket frees its spot and scans as **Cancelled** (red). Checked-in tickets can't be cancelled. A cancelled registration doesn't block signing up again with the same email (partial unique index)
-- **Dashboard:** per event: capacity, confirmed, checked in, waitlisted, cancelled, and no-shows (shown once the event has started). Past events are folded away
-- **Live counter** on the check-in screen ("18 / 25 checked in"), refreshed after each check-in or undo and every 15 s
-- **CSV export** per event (dashboard or attendee list): UTF-8 with BOM, Manila times, mobile kept as text so Excel keeps the leading 0
-- **Undo check-in** from the check-in result or the attendee list; the ticket goes back to Confirmed and the attendee list shows who undid it and when
+### Level 1
+- **Event list:** date/time (Cebu), venue, spots left, **Full** / **Ended** badges
+- **Registration:** form validation on both client and server; duplicate emails and capacity are checked on the server
+- **Ticket page:** QR code (encodes the ticket code), event details and attendee name; works on phones
+- **Find my ticket:** ticket code + email; any wrong combination shows "Ticket not found"
+- **Staff sign-in:** staff routes are protected on the server (401 when signed out)
+- **Check-in:** pick the event, then type, paste or scan a code → **Checked in** (green), **Already checked in** + first time (yellow), or **Invalid ticket** (red)
+- **Attendee list:** registered and checked-in totals, search by name or ticket code
 
-Capacity counts only Confirmed + Checked in.
+### Level 2
+- **Event management (organizer):** create/edit events with Draft, Published or Closed status. End must be after start, and capacity can't drop below the number already confirmed
+- **Waitlist:** a full event offers the waitlist ("You are #N"); a waitlisted code scans as **On waitlist — not confirmed**. Staff promote the next person when a spot opens
+- **Cancel:** attendees cancel with code + email, staff from the attendee list. The spot frees up and the ticket scans as **Cancelled**. Checked-in tickets can't be cancelled
+- **Dashboard:** per event: capacity, confirmed, checked in, waitlisted, cancelled and no-shows, plus a live "18 / 25 checked in" counter on the check-in page
+- **CSV export:** opens correctly in Excel (UTF-8, Manila times, mobile numbers keep the leading 0)
+- **Undo check-in:** from the check-in result or the attendee list; records who undid it and when
 
 ### Level 3
-
-- **Camera scanning:** the check-in page opens the camera (`html5-qrcode`), shows the result, then is ready for the next ticket; typing the code stays as a fallback
-- **Roles:** the **Organizer** manages events, registrations (cancel, promote, CSV export), staff accounts, and reads the audit log. **Door staff** can only check people in and undo a check-in; they can see the dashboard counts and the attendee list but get no cancel/promote/export buttons, and the server answers 403 if they call those endpoints. Checked on the server (`SecurityConfig`), not only by hiding links
-- **Staff accounts:** organizers add door staff (or another organizer) on the **Staff** page; passwords are BCrypt-hashed
-- **Audit log** (organizer, **Audit log** page, filter by event): who, what, when for event created/edited (with the changed fields, e.g. `capacity 30 → 40`), registration cancelled (by staff or by the attendee), waitlist promotion, check-in, undo check-in, and staff account created. Each entry is written in the same database transaction as the action, so a check-in that loses a race leaves no entry
-- **Rate limits** (per client IP, in memory): ticket lookup + attendee cancel share 10 requests/minute; check-in + undo 120/minute (several staff phones on one Wi-Fi share an IP). Over the limit the API answers **429** with `Retry-After`, and the page says "Too many … Please wait N seconds" (the camera pauses scanning until then)
-- **Emails:** after registering, the attendee gets their ticket (QR image + ticket link) or their waitlist position; after a waitlist promotion they get the confirmed ticket with the QR. Sent over SMTP (Mailtrap / Ethereal / Resend sandbox), only after the database commit and on a background thread, so a failed or slow email never blocks or undoes a registration. No `MAIL_HOST` = the email is only logged
+- **Camera scanning** with `html5-qrcode`, typing stays as a fallback
+- **Roles:** organizers manage events, registrations, staff accounts and the audit log. Door staff only check in and undo; the server answers 403 to anything else
+- **Audit log:** who did what and when (event edits with changed fields, cancels, promotions, check-ins, undos, new staff accounts), saved in the same transaction as the action
+- **Rate limits:** ticket lookup/cancel 10 per minute and check-in 120 per minute per IP. Over the limit you get **429** and a "please wait N seconds" message
+- **Emails:** ticket with QR after registering, waitlist position, and confirmation after promotion. Sent after the database commit on a background thread, so a failed email never blocks a registration
 
 ### Last-spot race (how it's prevented)
 
-Every write that depends on "how many spots are taken" runs in one database transaction that first locks the event row with `SELECT … FOR UPDATE` (`EventRepository.findByIdForUpdate`, a JPA `PESSIMISTIC_WRITE` lock): register, promote, cancel, and editing an event. A second request for the same event waits at that line until the first commits, then counts again and sees the spot is gone, so it gets **"Event is full"** (or the waitlist). Check-in and undo lock the **registration** row the same way (`findByTicketCodeForUpdate`), so when two phones scan one ticket the second one waits, then sees `CHECKED_IN` and shows **"Already checked in"**. Locks are always taken event first, then registration, so two transactions can't deadlock. A partial unique index on `(event_id, email) WHERE status <> 'CANCELLED'` backs up the duplicate-email rule.
+Register, promote, cancel and event edits all lock the **event row** first (`SELECT … FOR UPDATE`). A second request for the same event waits until the first one finishes, then recounts and gets **"Event is full"** (or the waitlist). Check-in and undo lock the **registration row** the same way, so if two phones scan one ticket, the second one shows **"Already checked in"**. Locks are always taken event first, then registration, so they can't deadlock.
 
-Tested with parallel curls against the running app: 10 simultaneous registrations for a capacity-1 event → 1 × 201, 9 × 409 "Event is full" (with `waitlist: true`: 1 confirmed, 9 waitlisted as #1–#9); 10 simultaneous check-ins of one ticket from organizer and staff sessions → 1 × 200, 9 × 409 "Already checked in", and exactly one `CHECKED_IN` audit entry.
+**Tested** with parallel requests:
+- 10 registrations for 1 spot → 1 confirmed, 9 "Event is full"
+- 10 check-ins of one ticket → 1 "Checked in", 9 "Already checked in", and exactly one audit entry
 
 ### Secure ticket codes
 
-Ticket codes (what the QR holds) are random **UUID v4** values: 122 random bits from `SecureRandom` (`UUID.randomUUID()`; seed rows use Postgres `gen_random_uuid()`). There is no sequence to follow, so `CDM-000001`, `1`, `00000000-…-0001`, a real code with one character changed, or a real code in upper case all return **Invalid ticket** (tested). Check-in also requires the code to belong to the selected event and be Confirmed, and lookup/cancel need the matching email. The rate limits above stop anyone from trying codes in bulk.
+Ticket codes (what the QR holds) are random **UUID v4** values, so there's no pattern to guess. Sequential codes, made-up codes and real codes with one character changed all show **Invalid ticket** (tested). 
+Extra safeguards:
+- Check-in only accepts a confirmed code for the selected event
+- Ticket lookup and cancel also need the matching email
+- Rate limits stop anyone from trying codes in bulk
 
 ## Deploy (Render + Vercel)
 
-Deployed: frontend https://event-qr-checkin-flame.vercel.app, backend https://event-qr-checkin-xp4x.onrender.com. Both builds come from `main`.
+frontend https://event-qr-checkin-flame.vercel.app
+backend https://event-qr-checkin-xp4x.onrender.com
+The API is on Render's free plan, so the first page load can take about a minute.
 
-**Backend on Render** (Web Service → Docker, root directory `backend/checkin`, uses `backend/checkin/Dockerfile`). Environment variables:
-
+Environment variables:
 | Key | Value |
 |---|---|
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | Supabase session pooler |
@@ -117,18 +119,16 @@ Deployed: frontend https://event-qr-checkin-flame.vercel.app, backend https://ev
 | `APP_PUBLIC_URL` | the Vercel URL (used in email links) |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | SMTP sandbox (optional) |
 
-Render sets `PORT`; the app reads it. Health check path: `/api/health`.
+Health check path: `/api/health`.
 
-**Frontend on Vercel** (root directory `frontend`, framework Vite). Set `VITE_API_BASE_URL` to the Render URL (e.g. `https://your-api.onrender.com`). `frontend/vercel.json` sends every path to `index.html` so links like `/tickets/<code>` work on refresh. Both sites are HTTPS, which the camera needs.
-
-Safari on iPhone blocks cross-site cookies by default, so staff login from an iPhone may fail with this setup. If that happens, proxy the API through Vercel instead: add `{ "source": "/api/(.*)", "destination": "https://your-api.onrender.com/api/$1" }` as the first rewrite in `vercel.json` and leave `VITE_API_BASE_URL` unset (the cookie is then first-party). Behind that proxy the rate limits see Vercel's IP rather than each visitor's.
+Safari on iPhone blocks cross-site cookies by default, so staff login from an iPhone may fail with this setup. If that happens, proxy the API through Vercel instead: add `{ "source": "/api/(.*)", "destination": "https://your-api.onrender.com/api/$1" }` as the first rewrite in `vercel.json` and leave `VITE_API_BASE_URL` unset.
 
 ## Known limitations
 
 - Organizers can add staff accounts but not delete them or reset passwords yet
 - Rate limits live in memory: they reset when the server restarts and aren't shared if you run more than one instance
 - Emails are sent once; if the mail server is down, the attendee still has the ticket page but doesn't get a retry
-- When a spot opens, a new attendee can still take it before staff promote someone from the waitlist (promotion is manual, as the brief describes)
+- When a spot opens, a new attendee can still take it before staff promote someone from the waitlist (promotion is manual)
 - An event's start and end are on the same day
 - Undo keeps only the latest undo (who and when) per registration, not a full history
 - Ticket codes are random UUIDs rather than a short `CDM-XXXXXX` format
