@@ -4,8 +4,24 @@ import { api, ApiError, isUnauthorized, type AttendeeResponse, type EventRespons
 import { formatDateTime, formatTime } from '../format'
 import { RegistrationBadge } from '../components/StatusBadge'
 import { useAuth } from '../auth'
+import {
+  ArrowClockwise, ArrowCounterClockwise, ArrowLeft, DownloadSimple, MagnifyingGlass, UserMinus,
+} from '@phosphor-icons/react'
+import { useConfirm } from '../hooks/useConfirm'
+import { useToast } from '../toast'
+import '../styles/staff.css'
 
-type Notice = { kind: 'success' | 'error'; text: string }
+type Filter = 'ALL' | AttendeeResponse['status']
+
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: 'ALL', label: 'All' },
+  { value: 'CONFIRMED', label: 'Confirmed' },
+  { value: 'CHECKED_IN', label: 'Checked in' },
+  { value: 'WAITLISTED', label: 'Waitlisted' },
+  { value: 'CANCELLED', label: 'Cancelled' },
+]
+
+type Notice = { kind: 'error'; text: string }
 
 export default function AttendeesPage() {
   const { id = '' } = useParams()
@@ -19,6 +35,9 @@ export default function AttendeesPage() {
   const [search, setSearch] = useState('')
   const [notice, setNotice] = useState<Notice | null>(null)
   const [busy, setBusy] = useState(false)
+  const [filter, setFilter] = useState<Filter>('ALL')
+  const [confirm, confirmDialog] = useConfirm()
+  const toast = useToast()
 
   const handleError = useCallback((err: unknown) => {
     if (isUnauthorized(err)) {
@@ -52,7 +71,7 @@ export default function AttendeesPage() {
     setNotice(null)
     try {
       await action()
-      setNotice({ kind: 'success', text: success })
+      toast(success)
     } catch (err) {
       handleError(err)
     } finally {
@@ -61,14 +80,25 @@ export default function AttendeesPage() {
     }
   }
 
-  function cancel(a: AttendeeResponse) {
-    if (!window.confirm(`Cancel the registration of ${a.fullName}? This frees their spot.`)) return
-    run(() => api.staffCancel(id, a.ticketCode), `Cancelled ${a.fullName}'s registration.`)
+  async function cancel(a: AttendeeResponse) {
+    const ok = await confirm({
+      title: `Cancel ${a.fullName}'s registration?`,
+      body: a.status === 'WAITLISTED'
+        ? 'They leave the waitlist and everyone behind them moves up. This cannot be undone.'
+        : 'Their ticket stops working and the spot opens for the waitlist. This cannot be undone.',
+      confirmLabel: 'Cancel registration',
+      danger: true,
+    })
+    if (ok) run(() => api.staffCancel(id, a.ticketCode), `Cancelled ${a.fullName}'s registration.`)
   }
 
-  function undo(a: AttendeeResponse) {
-    if (!window.confirm(`Undo the check-in of ${a.fullName}? Their ticket can be checked in again.`)) return
-    run(() => api.undoCheckIn(id, a.ticketCode), `Check-in undone for ${a.fullName}.`)
+  async function undo(a: AttendeeResponse) {
+    const ok = await confirm({
+      title: `Undo ${a.fullName}'s check-in?`,
+      body: 'They go back to confirmed and their ticket can be scanned again.',
+      confirmLabel: 'Undo check-in',
+    })
+    if (ok) run(() => api.undoCheckIn(id, a.ticketCode), `Check-in undone for ${a.fullName}.`)
   }
 
   async function promote() {
@@ -76,7 +106,7 @@ export default function AttendeesPage() {
     setNotice(null)
     try {
       const ticket = await api.promoteWaitlist(id)
-      setNotice({ kind: 'success', text: `${ticket.fullName} moved from the waitlist to confirmed.` })
+      toast(`${ticket.fullName} moved from the waitlist to confirmed.`)
     } catch (err) {
       handleError(err)
     } finally {
@@ -96,14 +126,38 @@ export default function AttendeesPage() {
   const spotOpen = confirmed < event.capacity
 
   const query = search.trim().toLowerCase()
-  const shown = query
-    ? attendees.filter((a) => a.fullName.toLowerCase().includes(query) || a.ticketCode.toLowerCase().includes(query))
-    : attendees
+  const shown = attendees.filter((a) =>
+    (filter === 'ALL' || a.status === filter)
+    && (!query || a.fullName.toLowerCase().includes(query) || a.ticketCode.toLowerCase().includes(query)))
+  const filterCount = (f: Filter) => (f === 'ALL' ? attendees.length : count(f))
+
+  function clearFilters() {
+    setSearch('')
+    setFilter('ALL')
+  }
+
+  /** Undo / Cancel buttons, shared by the table row and the phone card. */
+  function rowActions(a: AttendeeResponse) {
+    return (
+      <>
+        {a.status === 'CHECKED_IN' && (
+          <button type="button" className="button-secondary button-small" disabled={busy} onClick={() => undo(a)}>
+            <ArrowCounterClockwise size={16} aria-hidden="true" /> Undo check-in
+          </button>
+        )}
+        {isOrganizer && (a.status === 'CONFIRMED' || a.status === 'WAITLISTED') && (
+          <button type="button" className="button-secondary button-small" disabled={busy} onClick={() => cancel(a)}>
+            <UserMinus size={16} aria-hidden="true" /> Cancel
+          </button>
+        )}
+      </>
+    )
+  }
 
   return (
     <div className="stack">
       <div>
-        <Link to="/staff/dashboard" className="muted">← Dashboard</Link>
+        <Link to="/staff/dashboard" className="back-link"><ArrowLeft size={16} aria-hidden="true" /> Dashboard</Link>
         <h1 style={{ marginTop: 8 }}>{event.name}</h1>
         <p className="muted" style={{ margin: 0 }}>Attendee list</p>
       </div>
@@ -132,35 +186,50 @@ export default function AttendeesPage() {
           </div>
         )}
 
-        {notice && (
-          <p className={`alert alert-${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}>
-            {notice.text}
-          </p>
-        )}
+        {notice && <p className="alert alert-error" role="alert">{notice.text}</p>}
 
         <div className="toolbar">
-          <input
-            type="search"
-            aria-label="Search by name or ticket code"
-            placeholder="Search name or ticket code"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{ flex: 1, minWidth: 200 }}
-          />
+          <div className="search-field">
+            <MagnifyingGlass size={18} aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Search by name or ticket code"
+              placeholder="Search name or ticket code"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="button-secondary" onClick={load}>Refresh</button>
+            <button type="button" className="button-secondary" onClick={load}>
+              <ArrowClockwise size={18} aria-hidden="true" /> Refresh
+            </button>
             {isOrganizer && (
               <button type="button" className="button-secondary" onClick={() => run(() => api.exportCsv(id), 'CSV downloaded.')}>
-                Export CSV
+                <DownloadSimple size={18} aria-hidden="true" /> Export CSV
               </button>
             )}
           </div>
         </div>
 
+        <div className="filters" role="group" aria-label="Filter by status">
+          {FILTERS.map((f) => (
+            <button
+              key={f.value}
+              type="button"
+              className="filter"
+              aria-pressed={filter === f.value}
+              onClick={() => setFilter(f.value)}
+            >
+              {f.label} <span className="filter-count">{filterCount(f.value)}</span>
+            </button>
+          ))}
+        </div>
+
         {attendees.length === 0 ? (
           <p className="muted">No one has registered yet.</p>
         ) : (
-          <div className="table-wrap">
+          <>
+          <div className="table-wrap attendee-table">
             <table>
               <thead>
                 <tr>
@@ -189,26 +258,41 @@ export default function AttendeesPage() {
                         <StatusDetail a={a} />
                       </div>
                     </td>
-                    <td>
-                      {a.status === 'CHECKED_IN' && (
-                        <button type="button" className="button-secondary button-small" disabled={busy} onClick={() => undo(a)}>
-                          Undo check-in
-                        </button>
-                      )}
-                      {isOrganizer && (a.status === 'CONFIRMED' || a.status === 'WAITLISTED') && (
-                        <button type="button" className="button-secondary button-small" disabled={busy} onClick={() => cancel(a)}>
-                          Cancel
-                        </button>
-                      )}
-                    </td>
+                    <td><div className="actions">{rowActions(a)}</div></td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            {shown.length === 0 && <p className="muted">No one matches "{search}".</p>}
           </div>
+
+          <ul className="attendee-cards">
+            {shown.map((a) => (
+              <li key={a.ticketCode} className="attendee-card">
+                <div className="attendee-card-top">
+                  <span className="attendee-card-name">{a.fullName}</span>
+                  <RegistrationBadge status={a.status} />
+                </div>
+                <div className="attendee-card-meta">
+                  <span>{a.email}</span>
+                  <span className="mono">{a.mobile}</span>
+                  <StatusDetail a={a} />
+                </div>
+                <div className="actions">{rowActions(a)}</div>
+              </li>
+            ))}
+          </ul>
+
+          {shown.length === 0 && (
+            <div className="no-results">
+              <p><strong>No one matches</strong>{query && <> "{search}"</>}{filter !== 'ALL' && <> in {FILTERS.find((f) => f.value === filter)?.label.toLowerCase()}</>}.</p>
+              <p className="muted">Check the spelling, search by ticket code instead, or show everyone.</p>
+              <button type="button" className="button-secondary" onClick={clearFilters}>Clear search and filters</button>
+            </div>
+          )}
+          </>
         )}
       </section>
+      {confirmDialog}
     </div>
   )
 }
