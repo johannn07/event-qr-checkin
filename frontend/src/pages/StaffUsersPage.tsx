@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, isUnauthorized, type StaffUserRequest, type StaffUserResponse } from '../api'
 import { formatDateTime } from '../format'
+import BackLink from '../components/BackLink'
+import '../styles/staff.css'
 
 const USERNAME = /^[a-zA-Z0-9._-]{3,50}$/
 
@@ -61,7 +63,8 @@ export default function StaffUsersPage() {
   return (
     <div className="stack">
       <div>
-        <h1 style={{ marginBottom: 4 }}>Staff accounts</h1>
+        <BackLink to="/staff/dashboard" label="Dashboard" />
+        <h1 style={{ marginTop: 8, marginBottom: 4 }}>Staff accounts</h1>
         <p className="muted" style={{ margin: 0 }}>
           Door staff can only check people in. Organizers also manage events, registrations and staff, and see the audit log.
         </p>

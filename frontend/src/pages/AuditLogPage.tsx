@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, isUnauthorized, type AuditAction, type AuditLogResponse, type DashboardEventResponse } from '../api'
 import { formatDateTime } from '../format'
+import BackLink from '../components/BackLink'
+import '../styles/staff.css'
 
 const ACTIONS: Record<AuditAction, { label: string; className: string }> = {
   EVENT_CREATED: { label: 'Event created', className: 'badge-neutral' },
@@ -47,7 +49,8 @@ export default function AuditLogPage() {
   return (
     <div className="stack">
       <div>
-        <h1 style={{ marginBottom: 4 }}>Audit log</h1>
+        <BackLink to="/staff/dashboard" label="Dashboard" />
+        <h1 style={{ marginTop: 8, marginBottom: 4 }}>Audit log</h1>
         <p className="muted" style={{ margin: 0 }}>
           Event changes, cancellations, waitlist promotions, check-ins and undos. Newest first, Cebu time.
         </p>
