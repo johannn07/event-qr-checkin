@@ -3,10 +3,11 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, ApiError, isRateLimited, isUnauthorized, type DashboardEventResponse, type TicketResponse } from '../api'
 import { formatDateTime, formatEventTime, formatTime } from '../format'
 import {
-  ArrowCounterClockwise, CheckCircle, ClockCountdown, ProhibitInset, SpeakerHigh, SpeakerSlash, WarningCircle, XCircle,
+  ArrowCounterClockwise, CheckCircle, ClockCountdown, ProhibitInset, WarningCircle, XCircle,
 } from '@phosphor-icons/react'
 import { playVerdict, type Verdict } from '../feedback'
 import '../styles/staff.css'
+import BackLink from '../components/BackLink'
 
 // html5-qrcode is large; load it only when staff open the camera tab
 const QrScanner = lazy(() => import('../components/QrScanner'))
@@ -33,7 +34,6 @@ type Mode = 'camera' | 'manual'
 const MODE_KEY = 'checkin-mode'
 
 const EVENT_KEY = 'checkin-event'
-const SOUND_KEY = 'checkin-sound'
 
 /** Which colour, sound and icon a result gets. 'undone' and 'error' are not scans, so they get none. */
 function verdictOf(kind: Result['kind']): Verdict | null {
@@ -90,7 +90,6 @@ export default function CheckinPage() {
   // full-screen verdict is shown for each new scan result until dismissed (success hides itself)
   const [verdictOpen, setVerdictOpen] = useState(false)
   const [recent, setRecent] = useState<RecentScan[]>([])
-  const [sound, setSound] = useState(() => loadSaved(SOUND_KEY) !== 'off')
 
   // The camera decodes ~10 frames a second, so the same QR arrives many times.
   // busyRef drops scans while a request is in flight; lastScanRef ignores the
@@ -140,7 +139,7 @@ export default function CheckinPage() {
     const verdict = verdictOf(next.kind)
     if (!verdict) return
     setVerdictOpen(true)
-    playVerdict(verdict, sound)
+    playVerdict(verdict)
     const who = next.kind === 'success' ? next.ticket.fullName : shortCode(ticketCode)
     const label = {
       success: 'Checked in', already: 'Already in', rejected: 'Not allowed', notFound: 'Invalid', rateLimited: 'Too fast',
@@ -153,13 +152,6 @@ export default function CheckinPage() {
     setVerdictOpen(false)
     inputRef.current?.focus() // only exists in "Type code" mode
   }, [])
-
-  function toggleSound() {
-    setSound((on) => {
-      save(SOUND_KEY, on ? 'off' : 'on')
-      return !on
-    })
-  }
 
   async function checkIn(ticketCode: string): Promise<Result['kind'] | null> {
     if (!event) return null
@@ -252,17 +244,9 @@ export default function CheckinPage() {
 
   return (
     <div className="stack" style={{ maxWidth: 560, margin: '0 auto' }}>
-      <div className="checkin-head">
-        <h1>Check-in</h1>
-        <button
-          type="button"
-          className="button-secondary sound-toggle"
-          aria-pressed={sound}
-          onClick={toggleSound}
-        >
-          {sound ? <SpeakerHigh size={18} aria-hidden="true" /> : <SpeakerSlash size={18} aria-hidden="true" />}
-          {sound ? 'Sound on' : 'Sound off'}
-        </button>
+      <div>
+        <BackLink to="/staff/dashboard" label="Dashboard" />
+        <h1 style={{ marginTop: 8 }}>Check-in</h1>
       </div>
 
       <section className="card stack">

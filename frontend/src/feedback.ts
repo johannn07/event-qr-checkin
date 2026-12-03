@@ -16,9 +16,8 @@ const VIBRATION: Record<Verdict, number | number[]> = {
   bad: [200, 80, 200, 80, 200],
 }
 
-export function playVerdict(verdict: Verdict, withSound: boolean) {
+export function playVerdict(verdict: Verdict) {
   navigator.vibrate?.(VIBRATION[verdict])
-  if (!withSound) return
   try {
     audio ??= new AudioContext()
     const ctx = audio
