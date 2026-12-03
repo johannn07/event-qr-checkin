@@ -1,10 +1,11 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { useLocation, useParams } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
-import { ArrowLeft, CalendarPlus, Check, Copy, DownloadSimple, Printer } from '@phosphor-icons/react'
+import { CalendarPlus, Check, Copy, DownloadSimple, Printer } from '@phosphor-icons/react'
 import { downloadIcs } from '../calendar'
 import { downloadTicketImage } from '../ticketImage'
 import '../styles/attendee.css'
+import BackLink from '../components/BackLink'
 import { api, ApiError, isRateLimited, type TicketResponse } from '../api'
 import { formatDateTime, formatEventTime } from '../format'
 import { useConfirm } from '../hooks/useConfirm'
@@ -73,6 +74,7 @@ function LookupForm({ initialCode, onFound }: { initialCode: string; onFound: (t
 
   return (
     <section className="card" style={{ maxWidth: 440, margin: '0 auto' }}>
+      <BackLink to="/" label="All events" />
       <h1>Find my ticket</h1>
       <p className="muted">Enter your ticket code and the email you registered with. You can also cancel your registration from here.</p>
       <form onSubmit={handleSubmit}>
@@ -180,6 +182,7 @@ function TicketView({ ticket, email, justRegistered, onChange }: {
 
   return (
     <div className="stack">
+      <div className="ticket-back"><BackLink to={`/events/${ticket.eventId}`} label="Back to event" /></div>
       {justRegistered && ticket.status === 'CONFIRMED' && (
         <p className="alert alert-success no-print">
           You're registered! Save your ticket code — you can find this ticket again with the code and your email.
@@ -273,9 +276,6 @@ function TicketView({ ticket, email, justRegistered, onChange }: {
         </section>
       )}
 
-      <p className="no-print" style={{ textAlign: 'center' }}>
-        <Link to={`/events/${ticket.eventId}`} className="icon-inline"><ArrowLeft size={16} aria-hidden="true" /> Back to event</Link>
-      </p>
     </div>
   )
 }
