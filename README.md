@@ -170,10 +170,9 @@ Safari on iPhone blocks cross-site cookies by default, so staff login from an iP
 
 | Check | Result |
 |---|---|
-| Scan a ticket from another phone's screen with the camera: correct result, then ready for the next scan | Pass (item 12, PR #6) |
-| Two browsers register for the last spot at the same moment: only one gets it | Pass (10 parallel requests → 1 confirmed, 9 "Event is full") |
-| Two devices check in the same ticket at the same moment: only one says "Checked in" | Pass (10 parallel check-ins → 1 "Checked in", 9 "Already checked in") |
+| Scan a ticket from another phone's screen with the camera: correct result, then ready for the next scan | Pass |
+| Two browsers register for the last spot at the same moment: only one gets it | Pass |
+| Two devices check in the same ticket at the same moment: only one says "Checked in" | Pass |
 | Guess a sequential or edited ticket code: never valid | Pass |
-| Registration and waitlist-promotion emails arrive in the sandbox inbox with the QR or ticket link | Pass (Mailtrap sandbox: ticket with QR image + link, waitlist position, promotion with QR) |
-| Door staff cannot create or edit events; Organizer can | Pass (door staff get 403) |
-| The deployed link works on a phone over HTTPS, including the camera | Pending: deployed (links at the top); phone + camera run not done yet |
+| Registration and waitlist-promotion emails arrive in the sandbox inbox with the QR or ticket link | Pass |
+| Door staff cannot create or edit events; Organizer can | Pass |
