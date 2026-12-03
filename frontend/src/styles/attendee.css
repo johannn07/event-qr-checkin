@@ -80,3 +80,9 @@
 .event-card-cta { display: inline-flex; align-items: center; gap: 6px; }
 .event-card-cta svg { transition: transform 0.2s var(--ease); }
 .event-card:hover .event-card-cta svg { transform: translateX(3px); }
+
+/* Back links */
+.back-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--muted); text-decoration: none; font-size: 0.9rem; }
+.back-link:hover { color: var(--text); }
+.page-below-back { margin-top: 8px; }
+.ticket-back { width: 100%; max-width: 420px; margin: 0 auto; }

@@ -8,6 +8,7 @@ import Capacity from '../components/Capacity'
 import Countdown from '../components/Countdown'
 import { downloadIcs } from '../calendar'
 import '../styles/attendee.css'
+import BackLink from '../components/BackLink'
 
 // Same rules as RegisterRequest on the backend
 const MOBILE_PATTERN = /^09\d{9}$/
@@ -101,7 +102,9 @@ export default function EventPage() {
   const closedLabel = event.ended ? 'Ended' : event.status === 'CLOSED' ? 'Registration closed' : null
 
   return (
-    <div className={`grid-2${closedLabel ? '' : ' has-register-bar'}`}>
+    <>
+    <BackLink to="/" label="All events" />
+    <div className={`grid-2 page-below-back${closedLabel ? '' : ' has-register-bar'}`}>
       <section className="card event-hero">
         <div className="event-hero-top">
           {closedLabel
@@ -216,5 +219,6 @@ export default function EventPage() {
         </form>
       </section>
     </div>
+    </>
   )
 }
