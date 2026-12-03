@@ -1,5 +1,7 @@
 package com.johannn07.checkin.config;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -10,6 +12,8 @@ import com.johannn07.checkin.repository.StaffUserRepository;
 
 @Component 
 public class StaffSeeder implements CommandLineRunner {
+    private static final Logger log = LoggerFactory.getLogger(StaffSeeder.class);
+
     private final StaffUserRepository staffUserRepository;
     private final PasswordEncoder passwordEncoder;
 
@@ -36,7 +40,16 @@ public class StaffSeeder implements CommandLineRunner {
             return;
         }
 
-        if (staffUserRepository.findByUsername(username).isPresent()) {
+        var existing = staffUserRepository.findByUsername(username);
+        if (existing.isPresent()) {
+            // The env is the source of truth for the demo accounts: if the password there changed,
+            // update the stored hash instead of deleting the user (audit logs and check-ins point at its id).
+            StaffUser user = existing.get();
+            if (!passwordEncoder.matches(password, user.getPasswordHash())) {
+                user.setPasswordHash(passwordEncoder.encode(password));
+                staffUserRepository.save(user);
+                log.info("Updated the password of demo user '{}' to match the environment", username);
+            }
             return;
         }
 
