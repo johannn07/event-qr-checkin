@@ -1,0 +1,82 @@
+/* Attendee-facing pages: event hero, countdown, sticky register bar, ticket actions */
+
+.icon-inline { display: inline-flex; align-items: center; gap: 6px; }
+.icon-inline svg { flex: none; }
+
+/* Event hero */
+.event-hero { display: grid; gap: 18px; }
+.event-hero h1 { font-size: clamp(2rem, 1.5rem + 2vw, 2.75rem); margin: 0; }
+.event-hero-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.event-hero .meta { margin: 0; gap: 8px; }
+.event-hero .meta span { display: inline-flex; align-items: center; gap: 8px; }
+.event-hero .meta svg { color: var(--accent); flex: none; }
+.event-hero p { margin: 0; max-width: 62ch; }
+.event-hero-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Countdown */
+.countdown {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  justify-self: start;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.countdown svg { align-self: center; }
+.countdown-label { font-weight: 500; margin-right: 4px; }
+.countdown-num { font-size: 1.35rem; font-weight: 600; letter-spacing: -0.02em; color: var(--text); }
+.countdown-unit { font-size: 0.85rem; margin-right: 6px; }
+.countdown-live { align-items: center; gap: 8px; font-weight: 600; }
+.countdown-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+@keyframes pulse { 50% { opacity: 0.35; } }
+
+/* Sticky register bar (phones only) */
+.register-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -8px 24px -16px rgb(60 50 30 / 0.3);
+  transition: transform 0.25s var(--ease), opacity 0.2s;
+}
+.register-bar[data-hidden='true'] { transform: translateY(110%); opacity: 0; pointer-events: none; }
+.register-bar-info { display: grid; line-height: 1.3; font-size: 0.85rem; min-width: 0; }
+.register-bar-info strong { font-size: 0.95rem; font-weight: 600; }
+.register-bar button { min-height: 44px; flex: none; }
+@media (min-width: 800px) { .register-bar { display: none; } }
+@media (max-width: 799px) { .has-register-bar { padding-bottom: 88px; } }
+
+/* Ticket actions */
+.ticket-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 16px;
+}
+.ticket-actions button { min-height: 44px; font-size: 0.9rem; }
+.ticket-actions .copied { color: var(--success); border-color: var(--success-line); }
+
+/* Event list card call to action */
+.event-card-cta { display: inline-flex; align-items: center; gap: 6px; }
+.event-card-cta svg { transition: transform 0.2s var(--ease); }
+.event-card:hover .event-card-cta svg { transform: translateX(3px); }

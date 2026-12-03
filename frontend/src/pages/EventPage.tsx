@@ -1,9 +1,13 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ArrowDown, CalendarBlank, CalendarPlus, MapPin, UsersThree } from '@phosphor-icons/react'
 import { api, ApiError, type EventResponse } from '../api'
 import { useAuth } from '../auth'
 import { formatEventTime } from '../format'
 import Capacity from '../components/Capacity'
+import Countdown from '../components/Countdown'
+import { downloadIcs } from '../calendar'
+import '../styles/attendee.css'
 
 // Same rules as RegisterRequest on the backend
 const MOBILE_PATTERN = /^09\d{9}$/
@@ -35,6 +39,22 @@ export default function EventPage() {
   const [submitting, setSubmitting] = useState(false)
 
   const full = !!event && event.spotsLeft === 0
+
+  // The sticky register bar on phones hides itself while the form is on screen
+  const formRef = useRef<HTMLElement>(null)
+  const [formVisible, setFormVisible] = useState(false)
+  useEffect(() => {
+    const el = formRef.current
+    if (!el) return
+    const observer = new IntersectionObserver(([entry]) => setFormVisible(entry.isIntersecting), { threshold: 0.2 })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [event])
+
+  function goToForm() {
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    document.getElementById('fullName')?.focus({ preventScroll: true })
+  }
 
   useEffect(() => {
     api.getEvent(id)
@@ -81,28 +101,52 @@ export default function EventPage() {
   const closedLabel = event.ended ? 'Ended' : event.status === 'CLOSED' ? 'Registration closed' : null
 
   return (
-    <div className="grid-2">
-      <section className="card">
+    <div className={`grid-2${closedLabel ? '' : ' has-register-bar'}`}>
+      <section className="card event-hero">
+        <div className="event-hero-top">
+          {closedLabel
+            ? <span className="badge badge-error">{closedLabel}</span>
+            : full && <span className="badge badge-error">Full</span>}
+          {event.status === 'DRAFT' && <span className="badge badge-warning">Draft · only staff can see this</span>}
+        </div>
         <h1>{event.name}</h1>
-        {closedLabel
-          ? <span className="badge badge-error">{closedLabel}</span>
-          : full && <span className="badge badge-error">Full</span>}
-        {event.status === 'DRAFT' && <span className="badge badge-warning" style={{ marginLeft: 8 }}>Draft · only staff can see this</span>}
+        <Countdown startsAt={event.startsAt} endsAt={event.endsAt} />
         <div className="meta">
-          <span>{formatEventTime(event.startsAt, event.endsAt)}</span>
-          {event.venue && <span>{event.venue}</span>}
+          <span><CalendarBlank size={18} aria-hidden="true" />{formatEventTime(event.startsAt, event.endsAt)}</span>
+          {event.venue && <span><MapPin size={18} aria-hidden="true" />{event.venue}</span>}
         </div>
         {event.description && <p>{event.description}</p>}
-        <Capacity event={event} />
-        {event.waitlisted > 0 && <p className="muted" style={{ margin: '8px 0 0' }}>{event.waitlisted} on the waitlist</p>}
-        {user && (
-          <p className="no-print">
-            <Link to={`/staff/events/${event.id}/attendees`}>View attendee list →</Link>
-          </p>
-        )}
+        <div>
+          <Capacity event={event} />
+          {event.waitlisted > 0 && <p className="muted" style={{ marginTop: 8 }}>{event.waitlisted} on the waitlist</p>}
+        </div>
+        <div className="event-hero-actions no-print">
+          {!event.ended && (
+            <button type="button" className="button-secondary" onClick={() => downloadIcs(event)}>
+              <CalendarPlus size={18} aria-hidden="true" /> Add to calendar
+            </button>
+          )}
+          {user && (
+            <Link to={`/staff/events/${event.id}/attendees`} className="button button-secondary">
+              <UsersThree size={18} aria-hidden="true" /> Attendee list
+            </Link>
+          )}
+        </div>
       </section>
 
-      <section className="card">
+      {!closedLabel && (
+        <div className="register-bar" data-hidden={formVisible} aria-hidden={formVisible}>
+          <div className="register-bar-info">
+            <strong>{full ? 'Event is full' : `${event.spotsLeft} spots left`}</strong>
+            <span className="muted">{formatEventTime(event.startsAt, event.endsAt)}</span>
+          </div>
+          <button type="button" tabIndex={formVisible ? -1 : 0} onClick={goToForm}>
+            {full ? 'Join waitlist' : 'Register'} <ArrowDown size={16} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      <section className="card" ref={formRef}>
         <h2>{full && !closedLabel ? 'Join the waitlist' : 'Register'}</h2>
         {closedLabel && (
           <p className="alert alert-warning">

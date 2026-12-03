@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ArrowRight } from '@phosphor-icons/react'
 import { api, type EventResponse } from '../api'
 import { dateParts, formatEventTime } from '../format'
 import Capacity from '../components/Capacity'
+import '../styles/attendee.css'
 
 export default function EventsPage() {
   const [events, setEvents] = useState<EventResponse[] | null>(null)
@@ -60,7 +62,7 @@ export default function EventsPage() {
               )}
               {!event.ended && (
                 <span className="event-card-cta">
-                  {event.spotsLeft === 0 ? 'Join the waitlist' : 'Register'} <span aria-hidden="true">→</span>
+                  {event.spotsLeft === 0 ? 'Join the waitlist' : 'Register'} <ArrowRight size={16} aria-hidden="true" />
                 </span>
               )}
             </div>
